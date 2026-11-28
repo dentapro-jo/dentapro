@@ -52,31 +52,31 @@ try{if(localStorage.getItem('dp_noBanner')!=='1'){document.documentElement.class
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"></noscript>
 
-<link rel="stylesheet" href="./css/bundle.css?v=r56">
+<link rel="stylesheet" href="./css/bundle.css?v=r58">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js">
-<link rel="modulepreload" href="./js/firebase/firebase-init.js?v=r56">
-<link rel="modulepreload" href="./js/app.js?v=r56">
-<link rel="modulepreload" href="./js/config.js?v=r56">
-<link rel="modulepreload" href="./js/constants.js?v=r56">
-<link rel="modulepreload" href="./js/state.js?v=r56">
-<link rel="modulepreload" href="./js/utils.js?v=r56">
-<link rel="modulepreload" href="./js/firebase/firebase-services.js?v=r56">
-<link rel="preload" as="script" href="./js/products/products.js?v=r56">
-<link rel="preload" as="script" href="./js/cart/cart.js?v=r56">
-<link rel="preload" as="script" href="./js/location/location.js?v=r56">
-<link rel="preload" as="script" href="./js/ui/navigation.js?v=r56">
-<link rel="preload" as="script" href="./js/user/auth-ui.js?v=r56">
-<script src="./js/shared/media.js?v=r56" defer></script>
-<script src="./js/shared/discounts.js?v=r56" defer></script>
-<script src="./js/shared/coupons.js?v=r56" defer></script>
-<script src="./js/shared/credit.js?v=r56" defer></script>
-<script src="./js/shared/loyalty.js?v=r56" defer></script>
-<script src="./js/shared/ad-banner.js?v=r56" defer></script>
-<script src="./js/push/onesignal.js?v=r56" defer></script>
-<script type="module" src="./js/firebase/firebase-init.js?v=r56"></script>
-<script type="module" src="./js/app.js?v=r56"></script>
+<link rel="modulepreload" href="./js/firebase/firebase-init.js?v=r58">
+<link rel="modulepreload" href="./js/app.js?v=r58">
+<link rel="modulepreload" href="./js/config.js?v=r58">
+<link rel="modulepreload" href="./js/constants.js?v=r58">
+<link rel="modulepreload" href="./js/state.js?v=r58">
+<link rel="modulepreload" href="./js/utils.js?v=r58">
+<link rel="modulepreload" href="./js/firebase/firebase-services.js?v=r58">
+<link rel="preload" as="script" href="./js/products/products.js?v=r58">
+<link rel="preload" as="script" href="./js/cart/cart.js?v=r58">
+<link rel="preload" as="script" href="./js/location/location.js?v=r58">
+<link rel="preload" as="script" href="./js/ui/navigation.js?v=r58">
+<link rel="preload" as="script" href="./js/user/auth-ui.js?v=r58">
+<script src="./js/shared/media.js?v=r58" defer></script>
+<script src="./js/shared/discounts.js?v=r58" defer></script>
+<script src="./js/shared/coupons.js?v=r58" defer></script>
+<script src="./js/shared/credit.js?v=r58" defer></script>
+<script src="./js/shared/loyalty.js?v=r58" defer></script>
+<script src="./js/shared/ad-banner.js?v=r58" defer></script>
+<script src="./js/push/onesignal.js?v=r58" defer></script>
+<script type="module" src="./js/firebase/firebase-init.js?v=r58"></script>
+<script type="module" src="./js/app.js?v=r58"></script>
 </head>
 <body>
 
@@ -2025,12 +2025,35 @@ window.dpSplash = (function () {
           </div>
           <div class="form-group">
             <label class="form-label"><i class="fas fa-phone" style="color:var(--primary-light)"></i> رقم الهاتف <span class="required">*</span></label>
-            <input type="tel" class="form-input" id="quoteGuestPhone" placeholder="07xxxxxxxx">
+            <input type="tel" class="form-input" id="quoteGuestPhone" placeholder="07xxxxxxxx" onblur="dpQuotePhoneBlur()">
           </div>
         </div>
         <div class="form-group">
           <label class="form-label"><i class="fas fa-hospital" style="color:var(--primary-light)"></i> اسم العيادة (اختياري)</label>
           <input type="text" class="form-input" id="quoteGuestClinic" placeholder="عيادة...">
+        </div>
+        <div style="border-top:1.5px dashed var(--border);margin-top:10px;padding-top:14px">
+          <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">
+            <i class="fas fa-info-circle"></i> بيانصير عندك حساب تلقائياً بعد الطلب — حدّد كلمة سر عشان تدخل بيها لاحقاً وتتابع عرض السعر
+          </div>
+          <div class="form-group">
+            <label class="form-label"><i class="fas fa-envelope" style="color:var(--text-muted)"></i> البريد الإلكتروني (اختياري)</label>
+            <input type="email" class="form-input" id="quoteGuestEmail" placeholder="بريدك الإلكتروني (اختياري)" autocomplete="email">
+          </div>
+          <div class="form-group">
+            <label class="form-label"><i class="fas fa-lock" style="color:var(--primary-light)"></i> كلمة المرور <span class="required">*</span></label>
+            <div class="input-with-icon">
+              <input type="password" class="form-input" id="quoteGuestPassword" placeholder="8 أحرف على الأقل" autocomplete="new-password">
+              <i class="fas fa-eye input-icon" style="cursor:pointer;pointer-events:all" onclick="togglePassVis('quoteGuestPassword',this)"></i>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label"><i class="fas fa-lock" style="color:var(--primary-light)"></i> تأكيد كلمة المرور <span class="required">*</span></label>
+            <div class="input-with-icon">
+              <input type="password" class="form-input" id="quoteGuestPasswordConfirm" placeholder="أعد كتابة كلمة المرور" autocomplete="new-password">
+              <i class="fas fa-eye input-icon" style="cursor:pointer;pointer-events:all" onclick="togglePassVis('quoteGuestPasswordConfirm',this)"></i>
+            </div>
+          </div>
         </div>
       </div>
       <div style="position:relative;margin-bottom:10px">
@@ -2161,7 +2184,7 @@ window.dpSplash = (function () {
       </div>
       <div class="form-group">
         <label class="form-label">رقم الهاتف (واتساب) <span class="required">*</span></label>
-        <input type="tel" class="form-input" id="qoPhoneInput" placeholder="07xxxxxxxx">
+        <input type="tel" class="form-input" id="qoPhoneInput" placeholder="07xxxxxxxx" onblur="dpQOPhoneBlur()">
       </div>
       <div style="border-top:1.5px dashed var(--border);margin-top:10px;padding-top:14px">
         <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px">
