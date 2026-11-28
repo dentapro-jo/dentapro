@@ -7,10 +7,74 @@ var quotePendingImage = null;
 
 
 
+// ===== فحص رقم الزائر: هل هو مسجّل لحساب موجود؟ (طلب سريع + عرض سعر) =====
+const DP_GUEST_PHONE_LOGIN_MSG = 'هذا الرقم مسجّل لدينا لحساب موجود. سجّل دخولك لمتابعة طلبك، أو استعد كلمة المرور.';
+
+async function dpGuestPhoneIsTaken(phone) {
+  try {
+    if (!phone || String(phone).trim().length < 7) return false;
+    let matched = null;
+    if (typeof findRegisteredClientByPhone === 'function') matched = await findRegisteredClientByPhone(phone);
+    if (matched) return true;
+    if (typeof dpPhoneIndexOwner === 'function') {
+      const idx = await dpPhoneIndexOwner(phone);
+      if (idx && idx.taken) return true;
+    }
+  } catch (e) { console.warn('dpGuestPhoneIsTaken failed:', e && e.message); }
+  return false;
+}
+
+function dpGuestLoginMsgHtml(which) {
+  return `<i class="fas fa-exclamation-circle"></i> ${DP_GUEST_PHONE_LOGIN_MSG} ` +
+    `<button type="button" onclick="dpGuestGoLogin('${which}')" style="margin-top:8px;display:inline-block;padding:6px 16px;border-radius:50px;border:none;background:var(--primary);color:#fff;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer">تسجيل الدخول</button>`;
+}
+
+function dpGuestGoLogin(which) {
+  if (which === 'quote') {
+    // نحفظ مواد الزائر مؤقتاً (في الذاكرة فقط) ليجدها عند إعادة فتح النموذج بعد دخوله
+    try {
+      window._savedQuoteDraft = { items: currentQuoteItems.slice(), notes: (document.getElementById('quoteNotes') || {}).value || '' };
+    } catch (e) {}
+    closeQuoteRequestModal();
+  } else closeQOInfoModal();
+  if (typeof openAuthModal === 'function') openAuthModal('login');
+}
+
+async function dpQOPhoneBlur() {
+  if (getActiveClientSession() || currentUser) return;
+  const box = document.getElementById('qoInfoError');
+  const phone = document.getElementById('qoPhoneInput').value.trim();
+  if (await dpGuestPhoneIsTaken(phone)) {
+    box.innerHTML = dpGuestLoginMsgHtml('qo');
+    box.dataset.phoneTaken = '1';
+    box.style.display = 'block';
+  } else if (box.dataset.phoneTaken === '1') {
+    box.dataset.phoneTaken = '';
+    box.style.display = 'none';
+  }
+}
+
+async function dpQuotePhoneBlur() {
+  if (getActiveClientSession() || currentUser) return;
+  const box = document.getElementById('quoteFormError');
+  const msg = document.getElementById('quoteFormErrorMsg');
+  const phone = document.getElementById('quoteGuestPhone').value.trim();
+  if (await dpGuestPhoneIsTaken(phone)) {
+    msg.innerHTML = DP_GUEST_PHONE_LOGIN_MSG + ' <button type="button" onclick="dpGuestGoLogin(\'quote\')" style="margin-top:8px;display:inline-block;padding:6px 16px;border-radius:50px;border:none;background:var(--primary);color:#fff;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer">تسجيل الدخول</button>';
+    box.dataset.phoneTaken = '1';
+    box.style.display = 'block';
+  } else if (box.dataset.phoneTaken === '1') {
+    box.dataset.phoneTaken = '';
+    box.style.display = 'none';
+  }
+}
+
 function openQuoteRequestModal() {
-  currentQuoteItems = [];
+  const _draft = window._savedQuoteDraft || null;
+  window._savedQuoteDraft = null;
+  currentQuoteItems = _draft && Array.isArray(_draft.items) ? _draft.items : [];
   window._guestResolvedClient = null;
-  document.getElementById('quoteNotes').value = '';
+  document.getElementById('quoteNotes').value = _draft ? (_draft.notes || '') : '';
   document.getElementById('quoteFormError').style.display = 'none';
   document.getElementById('quoteProductSearch').value = '';
   document.getElementById('quoteAddProductSelect').value = '';
@@ -26,6 +90,7 @@ function openQuoteRequestModal() {
     document.getElementById('quoteGuestName').value = '';
     document.getElementById('quoteGuestPhone').value = '';
     document.getElementById('quoteGuestClinic').value = '';
+    ['quoteGuestEmail','quoteGuestPassword','quoteGuestPasswordConfirm'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
     window._guestResolvedClient = null;
   }
 
@@ -512,7 +577,17 @@ async function submitQOInfo(event) {
   const doctor = document.getElementById('qoDoctorInput').value.trim();
   const phone  = document.getElementById('qoPhoneInput').value.trim();
   if (!clinic || !doctor || !phone || phone.length < 7) {
+    document.getElementById('qoInfoError').innerHTML = '<i class="fas fa-exclamation-circle"></i> يرجى ملء جميع الحقول المطلوبة';
     document.getElementById('qoInfoError').style.display = 'block';
+    return;
+  }
+  // زائر برقم مسجّل لحساب موجود: لا نكمل (القواعد سترفض الطلب)، نطلب تسجيل الدخول
+  if (!getActiveClientSession() && !currentUser && await dpGuestPhoneIsTaken(phone)) {
+    window._guestResolvedClient = null;
+    const _eb = document.getElementById('qoInfoError');
+    _eb.innerHTML = dpGuestLoginMsgHtml('qo');
+    _eb.dataset.phoneTaken = '1';
+    _eb.style.display = 'block';
     return;
   }
   window._qoClinic = clinic;
@@ -779,6 +854,7 @@ async function finalizeQuickOrderSend() {
 async function submitQuoteRequest(event) {
   if (event) { event.preventDefault(); event.stopPropagation(); }
   const showErr = msg => {
+    document.getElementById('quoteFormError').dataset.phoneTaken = '';
     document.getElementById('quoteFormErrorMsg').textContent = msg;
     document.getElementById('quoteFormError').style.display = 'block';
   };
@@ -797,8 +873,18 @@ async function submitQuoteRequest(event) {
     if (guestPhone.length < 7) {
       return showErr('رقم الهاتف غير صحيح');
     }
-    guestClient = await findRegisteredClientByPhone(guestPhone);
-    window._guestResolvedClient = guestClient || null;
+    // رقم مسجّل لحساب موجود: نطلب تسجيل الدخول بدل الإرسال كزائر
+    if (!currentUser && await dpGuestPhoneIsTaken(guestPhone)) {
+      window._guestResolvedClient = null;
+      await dpQuotePhoneBlur();
+      return;
+    }
+    // الزائر يُسجَّل كحساب جديد: تحقق مبدئي من كلمة المرور قبل رفع الصورة
+    const _gp = document.getElementById('quoteGuestPassword').value;
+    const _gc = document.getElementById('quoteGuestPasswordConfirm').value;
+    if (!_gp || _gp.length < 8) return showErr('كلمة المرور يجب أن تكون 8 أحرف على الأقل');
+    if (_gp !== _gc) return showErr('كلمتا المرور غير متطابقتين');
+    guestClient = null;
   }
 
   let attachedImageUrl = null;
@@ -810,6 +896,18 @@ async function submitQuoteRequest(event) {
       showErr('فشل رفع الصورة: ' + e.message);
       return;
     }
+  }
+
+  // زائر جديد: ننشئ له حساباً فعلياً ثم نربط عرض السعر بحسابه
+  if (!clientSession) {
+    const _r = await createGuestAccountIfNeeded(
+      document.getElementById('quoteGuestEmail').value,
+      document.getElementById('quoteGuestPassword').value,
+      document.getElementById('quoteGuestPasswordConfirm').value,
+      guestName, guestClinic, guestPhone
+    );
+    if (!_r.ok) return showErr(_r.message);
+    guestClient = getActiveClientSession();
   }
 
   const ts = Date.now().toString(36).toUpperCase();
@@ -844,6 +942,7 @@ async function submitQuoteRequest(event) {
 
   try {
     await createQuoteRequest(quote);
+    window._savedQuoteDraft = null;
     document.getElementById('quoteFormError').style.display = 'none';
     closeQuoteRequestModal();
     createNotification({

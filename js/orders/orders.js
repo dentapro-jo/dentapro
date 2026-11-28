@@ -191,7 +191,7 @@ function renderClientOrders() {
             ${statusBadgeHTML(order.status)}
             ${order.payMethod === 'points'
               ? `<div class="order-track-total" style="background:#fffbeb;color:#92400e;border:1.5px solid #f59e0b">${formatOrderTotal(order)}</div>`
-              : `<div class="order-track-total">${fmtPrice(order.total)} د.أ${deliveryLineHTML(order.deliveryFee, order.deliveryDetermined)}</div>`}
+              : `<div class="order-track-total">${fmtPrice(order.total)} د.أ${order.payMethod === 'credit' ? ' <span style="color:#6d28d9">ذمم</span>' : ''}${deliveryLineHTML(order.deliveryFee, order.deliveryDetermined)}</div>`}
             <button onclick="printOrderInvoice('${order.id}')"
               style="padding:6px 16px;border-radius:50px;background:#f0f8ff;color:#0a5c8a;
                      border:1.5px solid #d0e4ef;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">
@@ -569,7 +569,7 @@ async function _renderAdminOrdersInner() {
           <span style="color:var(--primary-light);font-weight:700">${order.items.length} منتج</span>
         </div>
         <div class="admin-order-field" data-label="الإجمالي:" style="font-weight:900;color:${order.payMethod==='points'?'#d97706':'var(--primary)'}">
-          ${formatOrderTotal(order)}
+          ${formatOrderTotal(order)}${order.payMethod === 'credit' ? ' <span style="color:#6d28d9">ذمم</span>' : ''}
           <div style="display:flex;align-items:center;gap:4px;margin-top:4px;font-weight:400">
             <input type="number" id="deliveryFeeInput_${order._docId}" placeholder="توصيل" min="0" step="0.1"
               value="${order.deliveryFee !== null && order.deliveryFee !== undefined ? order.deliveryFee : ''}"
@@ -1219,27 +1219,43 @@ async function sendQuotePricing() {
   }
 }
 
+// نص رسالة واتساب لعرض السعر (نفس أسلوب رسالة الطلب)
+function buildQuoteWhatsAppText(q) {
+  const statusInfo = QUOTE_STATUSES[q.status] || QUOTE_STATUSES.pending;
+  const statusIcon = { pending: '⏳', priced: '🏷️', accepted: '✅', rejected: '❌', saved: '🔖' }[q.status] || '';
+  const NUM = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
+  const hasPrices = q.items.every(i => i.unitPrice && i.unitPrice > 0);
+  const itemsTxt = dpDisplayItems(q.items).map((i, idx) => {
+    const n = NUM[idx] || `${idx + 1}.`;
+    const name = `${i.ar}${i.sizesLabel ? ` (${i.sizesLabel})` : ''}`;
+    let calc;
+    if (hasPrices && i.unitPrice) {
+      const qty = i.qty || 1;
+      calc = `${qty} × ${fmtPrice(i.unitPrice)} د.أ = ${fmtPrice(i.unitPrice * qty)} د.أ`;
+    } else {
+      calc = i.qty ? `الكمية: ${i.qty}` : '';
+    }
+    return `${n} ${name}${calc ? `\n     ${calc}` : ''}`;
+  }).join('\n\n');
+
+  let totalPart = '';
+  if (hasPrices) {
+    const lines = [`📦 المجموع: ${fmtPrice(getQuoteItemsTotal(q))} د.أ`];
+    if (q.deliveryDetermined) lines.push(`🚚 التوصيل: ${q.deliveryFee ? fmtPrice(q.deliveryFee) + ' د.أ' : 'مجاني'}`);
+    totalPart = `━━━━━━━━━━\n${lines.join('\n')}\n\n💰 *المبلغ الإجمالي: ${fmtPrice(getQuoteTotal(q))} د.أ*\n\n`;
+  }
+  const closing = q.status === 'priced' ? 'يرجى مراجعة العرض والرد علينا.' : 'سنوافيك بالتفاصيل قريباً.';
+  return `🦷 *DentaPro Jo — عرض السعر*\n\nمرحباً ${q.clientName} 👋\n` +
+    `طلب عرض السعر رقم *#${q.id}*\nالحالة: *${statusInfo.label}* ${statusIcon}\n\n` +
+    `*المواد:*\n${itemsTxt}\n\n${totalPart}${closing}\n\n` +
+    `شكراً لثقتك بـ DentaPro Jo 💙`;
+}
+
 function sendWhatsAppQuote(docId) {
   const quotes = window._cachedAdminQuotes || [];
   const q = quotes.find(x => x._docId === docId);
   if (!q) return;
-  const statusInfo = QUOTE_STATUSES[q.status] || QUOTE_STATUSES.pending;
-  const hasPrices = q.items.every(i => i.unitPrice && i.unitPrice > 0);
-  const itemsTxt = dpDisplayItems(q.items).map(i =>
-    `• ${i.ar}${i.sizesLabel ? ` (${i.sizesLabel})` : ''}${i.qty ? ` × ${i.qty}` : ''}${hasPrices && i.unitPrice ? ` — ${fmtPrice((i.unitPrice * (i.qty || 1)))} د.أ` : ''}`
-  ).join('\n');
-  const deliveryLine = (hasPrices && q.deliveryDetermined)
-    ? `\n🚚 التوصيل: ${q.deliveryFee ? fmtPrice(q.deliveryFee) + ' د.أ' : 'مجاني'}`
-    : '';
-  const totalLine = hasPrices
-    ? `\n📦 المجموع: ${fmtPrice(getQuoteItemsTotal(q))} د.أ${deliveryLine}\n\n💰 *الإجمالي النهائي: ${fmtPrice(getQuoteTotal(q))} د.أ*`
-    : '';
-  const msg = encodeURIComponent(
-    `🦷 *DentaPro Jo — بخصوص طلب عرض السعر #${q.id}*\n\nمرحباً ${q.clientName}،\n\n` +
-    `الحالة الحالية: *${statusInfo.label}*\n\n` +
-    `بخصوص طلبك لعرض سعر المواد:\n${itemsTxt}${totalLine}\n\n` +
-    (q.status === 'priced' ? 'يرجى مراجعة العرض والرد علينا.' : 'سنوافيك بالتفاصيل قريباً.')
-  );
+  const msg = encodeURIComponent(buildQuoteWhatsAppText(q));
   const phone = formatPhoneForWhatsApp(q.phone);
   window.open(`https://wa.me/${phone}?text=${msg}`, '_blank');
 }
@@ -1379,54 +1395,93 @@ function printQuoteInvoice(docId) {
   win.document.close();
 }
 
+// نص رسالة واتساب للعميل (قالب موحّد: نقدي / نقاط / مختلط / ذمم / مجاني، مع الحزم وسعر الكمية)
+function buildOrderWhatsAppText(order) {
+  const s = getStatusObj(order.status);
+  const statusIcon = { pending: '⏳', confirmed: '✔️', preparing: '📦', shipped: '🚚', delivered: '✅', cancelled: '❌' }[order.status] || '';
+  const pm = order.payMethod;
+  const NUM = ['1️⃣', '2️⃣', '3️⃣', '4️⃣', '5️⃣', '6️⃣', '7️⃣', '8️⃣', '9️⃣', '🔟'];
+  const rawItems = dpDisplayItems(order.items || []);
+  const byPts = i => pm === 'points' && (i.points || 0) > 0;
+  const hasPtsItem = rawItems.some(byPts);
+  const hasCashItem = rawItems.some(i => !byPts(i));
+  const mixed = pm === 'points' && hasPtsItem && hasCashItem;
+
+  // 1) المواد: سطر للاسم وسطر للحساب
+  const itemsTxt = rawItems.map((i, idx) => {
+    const n = NUM[idx] || `${idx + 1}.`;
+    const name = `${i.isBundle ? '🎁 ' : ''}${i.ar}${i.sizesLabel ? ` (${i.sizesLabel})` : ''}`;
+    const qty = i.qty || 1;
+    let calc;
+    if (byPts(i)) {
+      calc = `${qty} × ${i.points} نقطة = ${i.points * qty} نقطة${mixed ? ' 🏆' : ''}`;
+    } else {
+      const tier = !i.isBundle && i.basePrice && i.price < i.basePrice;
+      calc = `${qty} × ${fmtPrice(i.price)} د.أ = ${fmtPrice(i.price * qty)} د.أ${tier ? ' (سعر الكمية)' : ''}${mixed ? ' 💵' : ''}`;
+    }
+    return `${n} ${name}\n     ${calc}`;
+  }).join('\n\n');
+
+  // 2) أسطر الحساب
+  const itemsSubtotal = (order.items || []).reduce((sum, i) => sum + (i.price * i.qty), 0);
+  const productsSubtotal = (order.originalTotal && order.originalTotal > 0) ? order.originalTotal : itemsSubtotal;
+  let discountAmount = 0;
+  if (order.originalTotal && order.originalTotal > 0) {
+    const afterDiscount = (order.total || 0) - (order.deliveryDetermined ? (order.deliveryFee || 0) : 0);
+    discountAmount = order.originalTotal - afterDiscount;
+  }
+  let deliveryTxt;
+  if (!order.deliveryDetermined) deliveryTxt = 'يُحدَّد لاحقاً';
+  else if (order.deliveryFee > 0) deliveryTxt = `${fmtPrice(order.deliveryFee)} د.أ`;
+  else deliveryTxt = 'مجاني';
+  const deliveryLine = `🚚 التوصيل: ${deliveryTxt}`;
+
+  let typeLine = '';
+  let calcLines = [];
+  let totalLine = '';
+  if (pm === 'points') {
+    const pts = order.totalPoints || 0;
+    typeLine = mixed ? '\nنوع الطلب: 🏆 *نقاط + نقد*' : '\nنوع الطلب: 🏆 *طلب بالنقاط*';
+    const deducted = order.pointsDeducted || order.status === 'delivered';
+    if (pts > 0) {
+      if (deducted) calcLines.push(`🏆 مدفوع بالنقاط (تم خصمها من رصيدك): ${pts} نقطة`);
+      else if (order.status === 'cancelled') calcLines.push(`🏆 النقاط: ${pts} نقطة (لم يُخصم أي رصيد)`);
+      else calcLines.push(`🏆 مدفوع بالنقاط (تُخصم من رصيدك عند التسليم): ${pts} نقطة`);
+    }
+    if (mixed) {
+      const cashItems = rawItems.filter(i => !byPts(i)).reduce((sum, i) => sum + i.price * (i.qty || 1), 0);
+      calcLines.push(`💵 مدفوع نقداً: ${fmtPrice(cashItems)} د.أ`);
+    }
+    calcLines.push(deliveryLine);
+    const cash = order.total || 0;
+    totalLine = cash > 0 ? `💰 *المبلغ الإجمالي: ${pts} نقطة + ${fmtPrice(cash)} د.أ*` : `💰 *المبلغ الإجمالي: ${pts} نقطة*`;
+  } else if (pm === 'free') {
+    typeLine = '\nنوع الطلب: 🎁 *طلب مجاني*';
+    totalLine = '💰 *المبلغ الإجمالي: مجاناً*';
+  } else {
+    if (pm === 'credit') typeLine = '\nطريقة الدفع: 📒 *ذمم (آجل)*';
+    calcLines.push(`📦 المجموع: ${fmtPrice(productsSubtotal)} د.أ`);
+    if (discountAmount > 0.001) calcLines.push(`الخصم: -${fmtPrice(discountAmount)} د.أ${order.couponCode ? ` (كود ${order.couponCode})` : ''}`);
+    calcLines.push(deliveryLine);
+    if (pm === 'credit') {
+      totalLine = `📒 *المبلغ الإجمالي: ${fmtPrice(order.total || 0)} د.أ (ذمم)*\nلا يوجد مبلغ مطلوب عند التسليم ✅`;
+    } else {
+      totalLine = `💰 *المبلغ الإجمالي: ${fmtPrice(order.total || 0)} د.أ*`;
+    }
+  }
+
+  return `🦷 *DentaPro Jo — تحديث طلبك*\n\nمرحباً ${order.clientName} 👋\n` +
+    `طلبك رقم *#${order.id}*\nالحالة: *${s.label}* ${statusIcon}${typeLine}\n\n` +
+    `*المواد:*\n${itemsTxt}\n\n` +
+    `━━━━━━━━━━\n${calcLines.length ? calcLines.join('\n') + '\n\n' : ''}${totalLine}\n\n` +
+    `شكراً لثقتك بـ DentaPro Jo 💙`;
+}
+
 function sendWhatsAppAdmin(orderId) {
   const orders = window._cachedOrders || [];
   const order = orders.find(o => o.id === orderId);
   if (!order) return;
-  const s = getStatusObj(order.status);
-
-  // 1) السعر الفردي لكل مادة × العدد
-  const itemsTxt = dpDisplayItems(order.items || []).map(i =>
-    `• ${i.ar}${i.sizesLabel ? ` (${i.sizesLabel})` : ''}${i.qty ? ` × ${i.qty}` : ''} — ${fmtPrice(i.price)} د.أ × ${i.qty}`
-  ).join('\n');
-
-  // 2) 📦 المجموع (سعر المواد قبل أي خصم)
-  const itemsSubtotal = (order.items || []).reduce((sum, i) => sum + (i.price * i.qty), 0);
-  const productsSubtotal = (order.originalTotal && order.originalTotal > 0) ? order.originalTotal : itemsSubtotal;
-  const subtotalLine = `📦 المجموع: ${fmtPrice(productsSubtotal)} د.أ`;
-
-  // 3) الخصم (إن وُجد)
-  let discountLine = '';
-  if (order.originalTotal && order.originalTotal > 0) {
-    const subtotalAfterDiscount = (order.total || 0) - (order.deliveryDetermined ? (order.deliveryFee || 0) : 0);
-    const discountAmount = order.originalTotal - subtotalAfterDiscount;
-    if (discountAmount > 0.001) {
-      discountLine = `\nالخصم: ${fmtPrice(discountAmount)} د.أ${order.couponCode ? ` (كود ${order.couponCode})` : ''}`;
-    }
-  }
-
-  // 4) 🚚 التوصيل
-  let deliveryLine;
-  if (!order.deliveryDetermined) {
-    deliveryLine = `\n🚚 التوصيل: يُحدَّد لاحقاً`;
-  } else if (order.deliveryFee > 0) {
-    deliveryLine = `\n🚚 التوصيل: ${fmtPrice(order.deliveryFee)} د.أ`;
-  } else {
-    deliveryLine = `\n🚚 التوصيل: مجاني`;
-  }
-
-  // 5) 💰 الإجمالي النهائي
-  const totalLine = order.payMethod === 'points'
-    ? `💰🏆 *الإجمالي النهائي: ${formatOrderTotal(order)}*`
-    : `💰 *الإجمالي النهائي: ${fmtPrice((order.total || 0))} د.أ*`;
-
-  const msg = encodeURIComponent(
-    `🦷 *DentaPro Jo — تحديث طلبك*\n\nمرحباً ${order.clientName}،\n` +
-    `طلبك رقم *#${order.id}* الآن في مرحلة: *${s.label}*\n\n` +
-    `المواد:\n${itemsTxt}\n\n` +
-    `${subtotalLine}${discountLine}${deliveryLine}\n\n${totalLine}\n\n` +
-    `شكراً لثقتك بـ DentaPro Jo 💙`
-  );
+  const msg = encodeURIComponent(buildOrderWhatsAppText(order));
   const clean = formatPhoneForWhatsApp(order.phone);
   window.open(`https://wa.me/${clean}?text=${msg}`, '_blank');
 }
@@ -1470,7 +1525,7 @@ async function persistDeliveryContacts() {
 function getDeliveryCollectText(order) {
   const cash = order.total || 0;
   if (order.payMethod === 'free') return 'لا يوجد تحصيل (طلب مجاني)';
-  if (order.payMethod === 'credit') return `لا يوجد تحصيل (بيع آجل) — قيمة الفاتورة: ${fmtPrice(cash)} د.أ`;
+  if (order.payMethod === 'credit') return 'لا يوجد تحصيل (بيع آجل)';
   if (order.payMethod === 'points' && cash <= 0) return 'لا يوجد تحصيل (مدفوع بالنقاط)';
   let t = `${fmtPrice(cash)} د.أ`;
   if (!order.deliveryDetermined) t += ' (أجور التوصيل غير محددة بعد)';
