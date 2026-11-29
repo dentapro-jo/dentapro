@@ -409,7 +409,7 @@ async function submitOrder() {
     locationLng: locationData.lng || null,
     notes:       document.getElementById('orderNotes').value,
     items:       cart.map(i => ({
-      id:i.id, ...(i.parentId ? { parentId: i.parentId, sizeLabel: i.sizeLabel || '' } : {}), ar:i.ar, en:i.en, icon:i.icon, price:i.price, qty:i.qty, points:i.points||0,
+      id:i.id, ...(i.parentId ? { parentId: i.parentId, sizeLabel: i.sizeLabel || '' } : {}), ar:dpCartItemName(i,'ar'), en:dpCartItemName(i,'en'), icon:i.icon, price:i.price, qty:i.qty, points:i.points||0,
       basePrice: i.basePrice || null,
       isBundle: i.isBundle || false,
       bundleItems: i.isBundle ? i.bundleItems : undefined
