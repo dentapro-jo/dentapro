@@ -549,11 +549,13 @@ async function _renderAdminOrdersInner() {
       const itemsSummary = order.items.slice(0,2)
         .map(i => `${escHtml(i.icon || '')} ${escHtml((i.ar||'').substring(0,12))}`).join(' · ')
         + (order.items.length > 2 ? ` +${order.items.length - 2}` : '');
-      // المدير الفرعي لا يسلّم الطلبات (التسليم يخصم/يضيف نقاطاً وهذا من صلاحية مدير النظام فقط)
-      const _managerOnly = (typeof isManager === 'function') && isManager();
+      // المدير الفرعي يسلّم الطلبات النقدية والمجانية، أما طلبات الذمم والنقاط فتسليمها (خصم النقاط/الذمم) لمدير النظام فقط
+      const _managerOnly = (typeof isManager === 'function') && isManager() && (order.payMethod === 'credit' || order.payMethod === 'points');
       const statusOpts = ORDER_STATUSES.map(s =>
         `<option value="${s.key}" ${order.status===s.key?'selected':''} ${(_managerOnly && s.key==='delivered' && order.status!=='delivered') ? 'disabled' : ''}>${s.label}${(_managerOnly && s.key==='delivered' && order.status!=='delivered') ? ' (مدير النظام فقط)' : ''}</option>`
       ).join('');
+      // طلب سلّمه المدير الفرعي ولم تُمنح نقاطه بعد (كتابة النقاط للأدمن فقط): زر للأدمن
+      const _pendingEarn = (typeof isAdmin === 'function') && isAdmin() && order.status === 'delivered' && !order.earnPointsAwarded && order.clientUid;
 
       return `
       <div class="admin-order-row">
@@ -591,6 +593,11 @@ async function _renderAdminOrdersInner() {
                    border:none;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">
             <i class="fas fa-eye"></i> عرض
           </button>
+          ${_pendingEarn ? `<button onclick="dpAwardPendingEarnPoints('${escJsAttr(order._docId)}')" title="هذا الطلب سلّمه المدير الفرعي ولم تُضف نقاطه بعد"
+            style="margin-top:6px;padding:6px 12px;border-radius:50px;background:#fef3c7;color:#92400e;
+                   border:none;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">
+            🏆 منح نقاط الطلب
+          </button>` : ''}
         </div>
       </div>`;
     }).join('');
@@ -652,12 +659,6 @@ async function saveOrderDeliveryFee(docId) {
 }
 async function updateOrderStatus(docId, orderId, newStatus) {
   try {
-    // حماية إضافية: المدير الفرعي لا يستطيع تغيير الحالة إلى "تم التسليم"
-    if (newStatus === 'delivered' && typeof isManager === 'function' && isManager()) {
-      showToast('⚠️ تسليم الطلبات من صلاحية مدير النظام فقط', 'error');
-      if (typeof renderAdminOrders === 'function') renderAdminOrders();
-      return;
-    }
     // نقرأ الطلب طازجاً من قاعدة البيانات مباشرة (وليس من الكاش المحلي الذي قد يكون قديماً)
     // حتى نضمن أن قرار خصم النقاط/المخزون يُبنى على القيم الفعلية الحالية
     // (payMethod, pointsDeducted, stockDeducted, totalPoints, clientUid, ...)
@@ -665,6 +666,13 @@ async function updateOrderStatus(docId, orderId, newStatus) {
     const order = freshSnap.exists()
       ? { _docId: docId, ...freshSnap.data() }
       : ((window._cachedOrders || []).find(o => o._docId === docId) || {});
+    // حماية: المدير الفرعي يسلّم الطلبات النقدية والمجانية فقط، أما الذمم والنقاط فلمدير النظام (نقرأ نوع الدفع من الطلب الطازج)
+    const _managerDelivering = newStatus === 'delivered' && typeof isManager === 'function' && isManager();
+    if (_managerDelivering && (order.payMethod === 'credit' || order.payMethod === 'points')) {
+      showToast('⚠️ تسليم طلبات الذمم والنقاط من صلاحية مدير النظام فقط', 'error');
+      if (typeof renderAdminOrders === 'function') renderAdminOrders();
+      return;
+    }
     // طلب بالنقاط: نتأكد من رصيد العميل قبل تغيير الحالة إلى "تم التسليم"، حتى لا يُسلَّم طلب دون خصم نقاطه
     if (newStatus === 'delivered' && order.payMethod === 'points' && !order.pointsDeducted && (order.totalPoints || 0) > 0) {
       if (!order.clientUid) {
@@ -751,7 +759,10 @@ async function updateOrderStatus(docId, orderId, newStatus) {
     }
 
     // إضافة نقاط تلقائية من قيمة الطلب عند التسليم، وفقط إذا لم تُضف من قبل (مرة واحدة لكل طلب)
-    if (newStatus === 'delivered' && !order.earnPointsAwarded) {
+    if (_managerDelivering && !order.earnPointsAwarded) {
+      // كتابة رصيد النقاط من صلاحية الأدمن فقط: نترك earnPointsAwarded فارغاً ويمنحها الأدمن لاحقاً بزر "منح نقاط الطلب"
+      if (order.clientUid) showToast('ℹ️ تم التسليم. نقاط الطلب تُضاف للعميل من مدير النظام', 'success');
+    } else if (newStatus === 'delivered' && !order.earnPointsAwarded) {
       if (order.clientUid) {
         const eligibleTotal = computeEarnPointsEligibleTotal(order);
         const earnedPoints = Math.round(eligibleTotal * (_earnPointsConfig.percent || 0) / 100);
@@ -791,6 +802,32 @@ async function updateOrderStatus(docId, orderId, newStatus) {
   } catch(e) {
     console.error(e);
     showToast('❌ فشل تحديث الحالة، تحقق من الاتصال', 'error');
+  }
+}
+
+// منح نقاط الطلب (للأدمن) لطلب سلّمه المدير الفرعي: نفس حساب التسليم العادي، ومرة واحدة لكل طلب
+async function dpAwardPendingEarnPoints(docId) {
+  if (typeof isAdmin !== 'function' || !isAdmin()) { showToast('⛔ خاص بمدير النظام', 'error'); return; }
+  try {
+    const snap = await window._fbGetDoc(window._fbDoc(docId));
+    if (!snap.exists()) { showToast('الطلب غير موجود', 'error'); return; }
+    const order = { _docId: docId, ...snap.data() };
+    if (order.status !== 'delivered') { showToast('⚠️ الطلب غير مسلَّم', 'error'); return; }
+    if (order.earnPointsAwarded) { showToast('النقاط ممنوحة سابقاً لهذا الطلب', 'success'); renderAdminOrders(); return; }
+    if (order.clientUid) {
+      const earned = Math.round(computeEarnPointsEligibleTotal(order) * (_earnPointsConfig.percent || 0) / 100);
+      if (earned > 0) {
+        const bal = await saveClientPoints(order.clientUid, order.clientEmail, earned, {
+          type: 'earn', amount: earned, reason: `نقاط تلقائية من الطلب #${order.id}`, date: new Date().toISOString()
+        });
+        if (typeof bal === 'number') showToast(`🏆 أُضيف ${earned} نقطة — رصيد العميل الآن ${bal} نقطة`, 'success');
+      }
+    }
+    await window._fbUpdateDoc(window._fbDoc(docId), { earnPointsAwarded: true });
+    renderAdminOrders();
+  } catch (e) {
+    console.error(e);
+    showToast('❌ تعذر منح النقاط: ' + (e.message || ''), 'error');
   }
 }
 
