@@ -94,7 +94,7 @@ function getAdminFilteredProducts() {
   const idHit = !!idq && products.some(x => dpProductHasId(x, idq));
   return products.filter(p => {
     if (p.parentId && !stockFilter) return false; // المقاسات الفرعية تظهر فقط عند تصفية المخزون
-    const matchSearch = idHit ? dpProductHasId(p, idq) : (!search || p.ar.includes(search) || p.en.toLowerCase().includes(search) || p.brand.toLowerCase().includes(search));
+    const matchSearch = idHit ? dpProductHasId(p, idq) : (!search || p.ar.includes(search) || p.en.toLowerCase().includes(search) || (p.sAr || '').includes(search) || (p.sEn || '').toLowerCase().includes(search) || p.brand.toLowerCase().includes(search));
     const matchCat = catFilter === 'all' || (catFilter === 'students' ? !!p.studentPack : p.cat === catFilter);
     const hasStock = p.stock !== undefined && p.stock !== null;
     const matchStock = !stockFilter ||
@@ -397,7 +397,7 @@ function loadImagePreview(imageUrl) {
 function openAddProduct() {
   editingProductId = null;
   document.getElementById('productFormTitle').innerHTML = '<i class="fas fa-plus-circle"></i> إضافة منتج جديد';
-  ['pAr','pEn','pDescAr','pDescEn','pBrand','pPrice','pOldPrice','pUnitQty'].forEach(id => document.getElementById(id).value = '');
+  ['pAr','pEn','pShortAr','pShortEn','pDescAr','pDescEn','pBrand','pPrice','pOldPrice','pUnitQty'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('pCat').value = 'dev';
   document.getElementById('pUnit').value = 'قطعة';
   document.getElementById('pBadge').value = '';
@@ -436,6 +436,8 @@ function openEditProduct(id) {
   document.getElementById('productFormTitle').innerHTML = '<i class="fas fa-edit"></i> تعديل المنتج';
   document.getElementById('pAr').value = p.ar;
   document.getElementById('pEn').value = p.en;
+  document.getElementById('pShortAr').value = p.sAr || '';
+  document.getElementById('pShortEn').value = p.sEn || '';
   document.getElementById('pDescAr').value = p.desc_ar;
   document.getElementById('pDescEn').value = p.desc_en;
   document.getElementById('pBrand').value = p.brand;
@@ -915,6 +917,7 @@ async function syncSizeChildren(parent, base, rows) {
       desc_ar: base.desc_ar, desc_en: base.desc_en, country: base.country,
       image: base.image, images: base.images, points: base.points, manualPoints: base.manualPoints,
       ar: `${base.ar} — ${r.label}`, en: `${base.en} — ${r.label}`,
+      sAr: base.sAr ? `${base.sAr} — ${r.label}` : '', sEn: base.sEn ? `${base.sEn} — ${r.label}` : '',
       price: r.price, old: null, badge: null, stock: r.stock,
       parentId: parent.id, sizeLabel: r.label,
     };
@@ -982,6 +985,11 @@ async function saveProduct() {
   if (window._dpLazy && typeof dpEnsureAllKids === 'function') { try { await dpEnsureAllKids(); } catch (e) { showProductFormError('تعذّر تحميل مقاسات المنتج، تحقق من الاتصال وأعد المحاولة'); return; } }
   const ar = document.getElementById('pAr').value.trim();
   const en = document.getElementById('pEn').value.trim();
+  // الاسم المختصر: حقل واحد معبّأ يملأ الآخر، وإن فرغا معاً يُستخدم الاسم الكامل (يُحفظ فارغاً)
+  let sAr = document.getElementById('pShortAr').value.trim();
+  let sEn = document.getElementById('pShortEn').value.trim();
+  if (sAr && !sEn) sEn = sAr;
+  if (sEn && !sAr) sAr = sEn;
   const brand = document.getElementById('pBrand').value.trim();
   const hasSizes = !!document.getElementById('pHasSizes').checked;
   const prevProduct = editingProductId ? products.find(x => x.id === editingProductId) : null;
@@ -1009,7 +1017,7 @@ async function saveProduct() {
   const unitQty = document.getElementById('pUnitQty').value.trim() || '';
   const productData = {
     cat: document.getElementById('pCat').value,
-    brand, ar, en,
+    brand, ar, en, sAr, sEn,
     price, old: oldPrice, unit, unitQty,
     desc_ar: document.getElementById('pDescAr').value.trim() || ar,
     desc_en: document.getElementById('pDescEn').value.trim() || en,
@@ -1514,7 +1522,7 @@ async function dpFillMaterialSelect(selectId, searchId, selectedId) {
   const lt = term.toLowerCase();
   const list = dpAdminMaterials(keep ? parseInt(keep) : null).filter(p =>
     !term || String(p.id) === keep ||
-    normalizeArabic(p.ar || '').includes(nt) || normalizeArabic(p.brand || '').includes(nt) || (p.en || '').toLowerCase().includes(lt)
+    normalizeArabic(p.ar || '').includes(nt) || normalizeArabic(p.sAr || '').includes(nt) || normalizeArabic(p.brand || '').includes(nt) || (p.en || '').toLowerCase().includes(lt) || (p.sEn || '').toLowerCase().includes(lt)
   );
   sel.innerHTML = `<option value="">${list.length ? '— اختر مادة —' : '— لا توجد نتائج —'}</option>` +
     list.map(p => `<option value="${escHtml(p.id)}">${escHtml(dpMaterialOptionLabel(p))}</option>`).join('');
