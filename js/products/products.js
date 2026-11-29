@@ -2731,8 +2731,8 @@ function getProductSearchIndex(p) {
   if (idx) return idx;
   const cat = categories.find(c => c.id === p.cat);
   idx = {
-    nameAr: normalizeArabic(p.ar),
-    nameEn: (p.en || '').toLowerCase(),
+    nameAr: normalizeArabic(p.ar) + (p.sAr ? ' ' + normalizeArabic(p.sAr) : '') + (p.sEn ? ' ' + normalizeArabic(p.sEn) : ''),
+    nameEn: (p.en || '').toLowerCase() + (p.sEn ? ' ' + p.sEn.toLowerCase() : '') + (p.sAr ? ' ' + p.sAr.toLowerCase() : ''),
     brandAr: normalizeArabic(p.brand),
     brandEn: (p.brand || '').toLowerCase(),
     catAr: normalizeArabic(cat ? cat.ar : ''),
@@ -2880,6 +2880,21 @@ function dpGroupSizeLines(lines, getParentId) {
 // ===== عرض بنود الطلبات/عروض الأسعار: مقاسات المادة الواحدة بنفس السعر تظهر بنداً واحداً وبجانبه المقاسات =====
 // عرض فقط: البيانات تبقى سطراً لكل مقاس. يرجع نفس بنود الإدخال، وتُستبدل مجموعة المقاسات ببند واحد فيه:
 // ar/en = اسم المادة، qty = مجموع الكميات، sizesLabel = "أحمر × 1 · أصفر × 2"
+// الاسم المختصر للمنتج (يظهر في السلة والطلبات والفواتير والرسائل): حقل واحد معبّأ يكفي للّغتين، وإن لم يُعبَّأ أيٌّ منهما يُستخدم الاسم الكامل
+function dpShortName(p, lang) {
+  if (!p) return '';
+  const en = lang === 'en';
+  const s = en ? (p.sEn || p.sAr) : (p.sAr || p.sEn);
+  return s || (en ? p.en : p.ar) || '';
+}
+// اسم بند السلة عند إنشاء الطلب (يقرأ المنتج الحالي لتغطية بنود سلة قديمة بلا حقل مختصر)
+function dpCartItemName(i, lang) {
+  if (i && !i.isBundle && !i.isCustom) {
+    const p = products.find(x => x.id === i.id);
+    if (p) return dpShortName(p, lang);
+  }
+  return dpShortName(i, lang);
+}
 function dpDisplayItems(items) {
   if (!Array.isArray(items)) return items;
   const unitOf = (it) => (it.price !== undefined && it.price !== null) ? it.price : it.unitPrice;
@@ -2914,8 +2929,9 @@ function dpDisplayItems(items) {
     const totalQty = allQty ? g.reduce((sum, x) => sum + x.it.qty, 0) : null;
     out.push({
       ...g[0].it,
-      ar: parent ? parent.ar : strip(g[0].it.ar, g[0].r.label),
-      en: parent ? parent.en : strip(g[0].it.en, g[0].r.label),
+      // الطلب الجديد يحمل الاسم المختصر مخزّناً (يختلف عن اسم المنتج الكامل) فنعتمده، وإلا فاسم المنتج الرئيسي كما كان
+      ar: (() => { const st = strip(g[0].it.ar, g[0].r.label); return (st && (!parent || st !== parent.ar)) ? st : (parent ? parent.ar : st); })(),
+      en: (() => { const st = strip(g[0].it.en, g[0].r.label); return (st && (!parent || st !== parent.en)) ? st : (parent ? parent.en : st); })(),
       qty: totalQty,
       sizesLabel: g.map(x => x.r.label + (x.it.qty ? ' × ' + x.it.qty : '')).join(' · '),
       // للأدمن والفاتورة فقط: نفس القائمة مع رقم كل مقاس (لا تُستخدم في رسائل العميل)
