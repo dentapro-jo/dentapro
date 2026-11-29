@@ -136,10 +136,11 @@ function repriceCartFamilyOffers() {
 
 // اسم بند السلة للعرض: المقاس يظهر بشريحة مستقلة بعد الاسم (الاسم يُقصّ بسطرين في السلة وخطوات الطلب)
 function dpCartLineNameParts(item) {
-  let name = currentLang === 'en' ? item.en : item.ar, size = '';
+  const _lang = currentLang === 'en' ? 'en' : 'ar';
+  let name = (item.isBundle || item.isCustom) ? (_lang === 'en' ? item.en : item.ar) : dpCartItemName(item, _lang), size = '';
   if (item.parentId && item.sizeLabel) {
     const parent = products.find(x => x.id === item.parentId);
-    if (parent) { name = currentLang === 'en' ? parent.en : parent.ar; size = item.sizeLabel; }
+    if (parent) { name = dpShortName(parent, _lang); size = item.sizeLabel; }
   }
   return { name: name || '', size: size };
 }
