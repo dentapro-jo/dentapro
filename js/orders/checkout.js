@@ -138,7 +138,7 @@ function showQuoteProductList() {
 function filterQuoteProductList() {
   const term = normalizeArabic(document.getElementById('quoteProductSearch').value);
   const list = getSortedProductsAr().filter(p =>
-    !term || normalizeArabic(p.ar).includes(term) || normalizeArabic(p.brand).includes(term) || p.en.toLowerCase().includes(term)
+    !term || normalizeArabic(p.ar).includes(term) || normalizeArabic(p.sAr || '').includes(term) || normalizeArabic(p.sEn || '').includes(term) || normalizeArabic(p.brand).includes(term) || p.en.toLowerCase().includes(term) || (p.sEn || '').toLowerCase().includes(term)
   );
   const dd = document.getElementById('quoteProductDropdown');
   const hint = document.getElementById('quoteNoResultsHint');
@@ -295,7 +295,7 @@ function showQOProductList() {
 function filterQOProductList() {
   const term = normalizeArabic(document.getElementById('qoProductSearch').value);
   const list = getSortedProductsAr().filter(p =>
-    !term || normalizeArabic(p.ar).includes(term) || normalizeArabic(p.brand).includes(term) || p.en.toLowerCase().includes(term)
+    !term || normalizeArabic(p.ar).includes(term) || normalizeArabic(p.sAr || '').includes(term) || normalizeArabic(p.sEn || '').includes(term) || normalizeArabic(p.brand).includes(term) || p.en.toLowerCase().includes(term) || (p.sEn || '').toLowerCase().includes(term)
   );
   const dd = document.getElementById('qoProductDropdown');
   const hint = document.getElementById('qoNoResultsHint');
@@ -328,7 +328,7 @@ function addQOSizeItems(selections) {
       existing.qty = qty;
       existing.unitPrice = getEffectiveUnitPrice(child, qty);
     } else {
-      currentQuickOrderItems.push({ productId: child.id, parentId: child.parentId, sizeLabel: child.sizeLabel || '', ar: child.ar, en: child.en, icon: child.icon, image: child.image || null, isCustom: false, qty, unitPrice: getEffectiveUnitPrice(child, qty) });
+      currentQuickOrderItems.push({ productId: child.id, parentId: child.parentId, sizeLabel: child.sizeLabel || '', ar: dpShortName(child,'ar'), en: dpShortName(child,'en'), icon: child.icon, image: child.image || null, isCustom: false, qty, unitPrice: getEffectiveUnitPrice(child, qty) });
     }
   });
   showToast('✅ تمت إضافة المقاسات المختارة', 'success');
@@ -372,7 +372,7 @@ function addQOItemRow() {
       existing.unitPrice = getEffectiveUnitPrice(p, qty);
       showToast(`✏️ تم تحديث "${p ? p.ar : 'المادة'}"`, 'success');
     } else {
-      currentQuickOrderItems.push({ productId, ar: p.ar, en: p.en, icon: p.icon, image: p.image || null, isCustom: false, qty, unitPrice: getEffectiveUnitPrice(p, qty), basePrice: p.price });
+      currentQuickOrderItems.push({ productId, ar: dpShortName(p,'ar'), en: dpShortName(p,'en'), icon: p.icon, image: p.image || null, isCustom: false, qty, unitPrice: getEffectiveUnitPrice(p, qty), basePrice: p.price });
       showToast(`✅ تمت إضافة "${p ? p.ar : 'مادة'}"`, 'success');
     }
   } else if (typedText) {
@@ -925,8 +925,8 @@ async function submitQuoteRequest(event) {
       return {
         productId: it.productId || null,
         ...(p && p.parentId ? { parentId: p.parentId, sizeLabel: p.sizeLabel || '' } : {}),
-        ar: p ? p.ar : (it.customName || 'مادة بدون اسم'),
-        en: p ? p.en : (it.customName || ''),
+        ar: p ? dpShortName(p,'ar') : (it.customName || 'مادة بدون اسم'),
+        en: p ? dpShortName(p,'en') : (it.customName || ''),
         icon: p ? p.icon : '✏️',
         image: p ? (p.image || null) : null,
         isCustom: !p,

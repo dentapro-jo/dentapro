@@ -2128,7 +2128,7 @@ function searchSendOrderProducts() {
   const box = document.getElementById('sendOrderSearchResults');
   if (!term) { box.style.display = 'none'; box.innerHTML = ''; return; }
   const matches = products.filter(p => !p.parentId && (
-    (p.ar && p.ar.toLowerCase().includes(term)) || (p.en && p.en.toLowerCase().includes(term)))
+    (p.ar && p.ar.toLowerCase().includes(term)) || (p.en && p.en.toLowerCase().includes(term)) || (p.sAr && p.sAr.toLowerCase().includes(term)) || (p.sEn && p.sEn.toLowerCase().includes(term)))
   ).slice(0, 15);
   if (!matches.length) {
     box.innerHTML = `<div style="padding:14px;color:var(--text-muted);font-size:13px;text-align:center">لا توجد نتائج</div>`;
@@ -2156,7 +2156,7 @@ function addSendOrderSizeItems(selections) {
     else {
       _sendOrderItems.push({
         kind: 'catalog', id: child.id, parentId: child.parentId, sizeLabel: child.sizeLabel || '',
-        ar: child.ar, en: child.en, icon: child.icon || '📦',
+        ar: dpShortName(child,'ar'), en: dpShortName(child,'en'), icon: child.icon || '📦',
         price: child.price, points: getEffectivePoints(child), qty
       });
     }
@@ -2177,7 +2177,7 @@ function addSendOrderProduct(productId) {
   if (existing) { existing.qty += 1; }
   else {
     _sendOrderItems.push({
-      kind: 'catalog', id: p.id, ar: p.ar, en: p.en, icon: p.icon || '📦',
+      kind: 'catalog', id: p.id, ar: dpShortName(p,'ar'), en: dpShortName(p,'en'), icon: p.icon || '📦',
       price: p.price, points: getEffectivePoints(p), qty: 1
     });
   }
