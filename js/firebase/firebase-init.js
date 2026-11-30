@@ -3,7 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
     from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
   import { getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
            sendPasswordResetEmail, signOut, onAuthStateChanged, updateProfile,
-           deleteUser, EmailAuthProvider, reauthenticateWithCredential, updateEmail }
+           deleteUser, EmailAuthProvider, reauthenticateWithCredential }
     from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
   const firebaseConfig = {
@@ -248,7 +248,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
   window._fbDeleteUser        = deleteUser;
   window._fbEmailAuthProvider = EmailAuthProvider;
   window._fbReauthenticate    = reauthenticateWithCredential;
-window._fbUpdateEmail       = updateEmail;
   // إعداد Firebase Cloud Messaging بعد اكتمال الواجهة؛ مكتبة Messaging كبيرة
   // ولا يحتاجها معظم الزوار في لحظة الرسم الأولى.
   const FCM_VAPID_KEY = "BEOJcmas6Rpa_BT3UXB4d3Sjx9dNuAa4-N6s7Fm2MsjCoHudMD46W3wWEzZmUSapX4DSuN7Tt6QLtAxBBW91CPw";
