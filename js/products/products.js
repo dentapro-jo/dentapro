@@ -502,6 +502,40 @@ async function releaseOrderStock(items) {
     console.warn('⚠️ تعذّر استرجاع المخزون المحجوز لطلب ملغي:', e.message);
   }
 }
+// خصم مخزون ذرّي "متسامح" لطلب لم يُحجز مخزونه وقت الإرسال (مثل طلبات الزوار) — يُستدعى من الموظف عند تغيير الحالة.
+// يقرأ المخزون الحالي من السيرفر داخل معاملة (لا من نسخة قديمة بذاكرة الأدمن) ولا يرفض عند النقص بل يصفّر (R6).
+// يرجع قائمة { id, name, prev, next, parentId } للمنتجات التي تغيّر مخزونها.
+async function dpDeductStockLenient(items) {
+  const flat = [];
+  (items || []).forEach(item => {
+    if (item.isBundle && item.bundleItems) {
+      item.bundleItems.forEach(bi => flat.push({ productId: bi.productId, qty: (bi.qty || 1) * (item.qty || 1) }));
+    } else if (item.id) {
+      flat.push({ productId: item.id, qty: item.qty || 1 });
+    }
+  });
+  const merged = {};
+  flat.forEach(f => { merged[f.productId] = (merged[f.productId] || 0) + f.qty; });
+  const entries = Object.entries(merged);
+  if (!entries.length) return [];
+  let crossings = [];
+  await window._fbRunTransaction(async (tx) => {
+    crossings = []; // قد تُعاد المحاولة داخل المعاملة
+    const refs = entries.map(([id]) => window._fbDoc2('products', String(id)));
+    const snaps = await Promise.all(refs.map(ref => tx.get(ref)));
+    for (let i = 0; i < entries.length; i++) {
+      const snap = snaps[i];
+      if (!snap.exists()) continue;
+      const data = snap.data();
+      if (typeof data.stock !== 'number') continue;
+      const next = Math.max(0, data.stock - entries[i][1]);
+      tx.update(refs[i], { stock: next });
+      crossings.push({ id: Number(entries[i][0]), name: data.ar || String(entries[i][0]), prev: data.stock, next, parentId: data.parentId || null });
+    }
+  });
+  return crossings;
+}
+
 // ============================
 // أجور التوصيل الخاصة بكل عميل (محفوظة بـ Firestore: delivery_settings/{uid})
 // enabled=false → مجاني دائماً. fee=null (غير محدد) → "غير محدد" (+ خدمة التوصيل). fee=0 → مجاني. fee=رقم → هذا المبلغ.
@@ -1489,8 +1523,12 @@ async function saveOffers() {
       window._fbDoc2('store_data', 'offers'),
       { list: offers, updatedAt: new Date().toISOString() }
     );
+    return true;
   } catch(e) {
     console.warn('Firebase saveOffers:', e.message);
+    // الأدمن لا يجب أن يظن أن العرض حُفظ وهو لم يصل لـ Firebase (R33)
+    if (typeof isStaff === 'function' && isStaff()) showToast('⚠️ لم تُحفظ العروض في Firebase: ' + e.message, 'error');
+    return false;
   }
 }
 
@@ -2231,11 +2269,29 @@ function formatCountdown(expiresAt) {
 }
 
 // يحذف تلقائياً أي عرض انتهى وقته من المصفوفة المحلية ومن Firebase
+var _dpPruningOffers = false;
+async function dpPruneExpiredOffersOnServer() {
+  if (_dpPruningOffers) return;
+  _dpPruningOffers = true;
+  try {
+    if (!window._fbGetDocFromServer || !window._fbDoc2 || !window._fbSetDoc) return;
+    const ref = window._fbDoc2('store_data', 'offers');
+    const snap = await window._fbGetDocFromServer(ref);
+    const list = (snap.exists() && Array.isArray(snap.data().list)) ? snap.data().list : [];
+    const fresh = list.filter(o => !isOfferExpired(o));
+    if (fresh.length !== list.length) await window._fbSetDoc(ref, { list: fresh, updatedAt: new Date().toISOString() });
+  } catch (e) { console.warn('prune offers:', e && e.message); }
+  finally { _dpPruningOffers = false; }
+}
+
 function cleanupExpiredOffers() {
   const before = offers.length;
   offers = offers.filter(o => !isOfferExpired(o));
   if (offers.length !== before) {
-    saveOffers();
+    // الزائر يُخفي المنتهي محلياً فقط؛ والموظف يحذفه من النسخة الحيّة على السيرفر دون إعادة كتابة قائمته المحلية
+    // (قد تكون قديمة فتمسح عروضاً/باقات أضيفت من جلسة أخرى) — R29
+    try { localStorage.setItem('dentapro_offers', JSON.stringify(offers)); } catch(e) {}
+    if (typeof isStaff === 'function' && isStaff()) dpPruneExpiredOffersOnServer();
     renderOffers();
     renderProducts();
     initOffersTicker();
@@ -2830,7 +2886,7 @@ function buildQtyOfferTiersText(p, offer) {
   // مادة بمقاسات مختلفة الأسعار: لا يوجد "سعر عادي" واحد نقارن به
   const showInstead = !(p.hasSizes && !sizesSamePrice(p));
   return offer.tiers.map(tr =>
-    `${t('اشتري','Buy')} ${tr.qty} ${t('بسعر','for')} ${fmtPrice(tr.price)} ${t('د.أ','JD')}${showInstead ? ` ${t('بدلاً من','instead of')} ${fmtPrice(p.price * tr.qty)} ${t('د.أ','JD')}` : ''}${dpTierSizesText(tr)}`
+    `${t('اشتري','Buy')} ${tr.qty} ${t('بسعر','for')} ${fmtPrice(tr.price)} ${t('د.أ','JD')}${showInstead ? ` ${t('بدلاً من','instead of')} ${fmtPrice(p.price * tr.qty)} ${t('د.أ','JD')}` : ''}${escHtml(dpTierSizesText(tr))}`
   ).join(` ${t('أو','or')} `);
 }
 
@@ -2971,7 +3027,7 @@ function dpIsOut(p) {
 // نص شرائح عرض الكمية: "10 بـ 8 · 20 بـ 15 د.أ"
 function dpOfferTiersText(offer) {
   const tiers = (offer.tiers || []).slice().sort((a, b) => a.qty - b.qty);
-  return tiers.map(tr => `${tr.qty} ${t('بـ', 'for')} ${fmtPrice(tr.price)}${dpTierSizesText(tr)}`).join(' · ') + ' ' + t('د.أ', 'JD');
+  return tiers.map(tr => `${tr.qty} ${t('بـ', 'for')} ${fmtPrice(tr.price)}${escHtml(dpTierSizesText(tr))}`).join(' · ') + ' ' + t('د.أ', 'JD');
 }
 
 var _sizePick = null; // { parentId, qty: { childId: number } }
@@ -3446,7 +3502,7 @@ function renderSearchSuggestions() {
         <div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">
           ${escHtml(p.en)}
         </div>
-        <div style="font-size:11px;color:var(--text-muted)">${p.brand}</div>
+        <div style="font-size:11px;color:var(--text-muted)">${escHtml(p.brand)}</div>
       </div>
       <div style="font-weight:800;font-size:13px;color:var(--primary);flex-shrink:0">
         ${fmtPrice(p.price)} ${t('د.أ','JD')}
@@ -3556,7 +3612,7 @@ async function renderOffers() {
     <div class="product-card qty-offer-frame">
       <div class="product-badge" style="background:linear-gradient(135deg,var(--primary),var(--accent))">🏷️ ${t('عرض كمية','Qty Offer')}</div>
       <div class="product-img-wrap qty-offer-icon-pulse" onclick="openProductDetail(${p.id})" style="cursor:pointer" title="${t('التفاصيل','Details')}">
-        ${p.image ? `<img src="${cldOptimize(p.image,320)}" alt="${escHtml(p.ar)}" loading="lazy">` : `<span class="emoji-fallback">${escHtml(p.icon || '')}</span>`}
+        ${p.image ? `<img src="${escHtml(cldOptimize(p.image,320))}" alt="${escHtml(p.ar)}" loading="lazy">` : `<span class="emoji-fallback">${escHtml(p.icon || '')}</span>`}
         <div class="qty-offer-ribbon compact-hide">⏰ ${t('عرض لفترة محدودة','Limited time offer')}</div>
         <div class="compact-price-bar">${fmtPrice(unitPrice)} ${t('د.أ','JD')}</div>
       </div>
@@ -3820,6 +3876,8 @@ function isNewProduct(p) {
 // =====================
 async function logActivity(type, details = {}) {
   if (!currentUser) return;
+  // سجل النشاط لا تقرؤه أي شاشة: نكتفي بتسجيل الطلبات فقط حتى لا نستهلك حصة كتابة Firestore (خصوصاً مع كل إضافة للسلة)
+  if (type !== 'order_placed') return;
   const entry = {
     email: currentUser.email,
     name: currentUser.name,
@@ -4023,10 +4081,10 @@ async function renderFavoriteQuotes() {
         <strong style="color:var(--primary)">${fmtPrice(total)} د.أ</strong>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-        <button class="btn-primary" style="padding:8px 18px;font-size:12px" onclick="acceptQuote('${q._docId}')">
+        <button class="btn-primary" style="padding:8px 18px;font-size:12px" onclick="acceptQuote('${escJsAttr(q._docId)}')">
           <i class="fas fa-check"></i> أوافق وأكمل الطلب
         </button>
-        <button onclick="removeQuoteFromFavorites('${q._docId}')" style="padding:8px 18px;border-radius:50px;background:#fff5f5;color:var(--danger);border:2px solid #fecaca;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">
+        <button onclick="removeQuoteFromFavorites('${escJsAttr(q._docId)}')" style="padding:8px 18px;border-radius:50px;background:#fff5f5;color:var(--danger);border:2px solid #fecaca;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">
           <i class="fas fa-trash"></i> حذف من المفضلة
         </button>
       </div>
@@ -4496,7 +4554,7 @@ function openProductDetail(id, _isRefresh) {
             <tr><td>${t('القسم','Category')}</td><td>${escHtml((categories.find(c=>c.id===p.cat)||{}).ar || p.cat)}</td></tr>
             ${p.unitQty ? `<tr><td>${t('الحجم','Size')}</td><td>${escHtml(p.unitQty)}</td></tr>` : ''}
             ${getEffectivePoints(p) ? `<tr><td>${t('نقاط الشراء','Purchase Points')}</td><td>🏆 ${getEffectivePoints(p)}</td></tr>` : ''}
-            ${(p.stock !== undefined && p.stock !== null) ? `<tr><td>${t('المخزون','Stock')}</td><td>${p.stock}</td></tr>` : ''}
+            ${(isStaff() && p.stock !== undefined && p.stock !== null) ? `<tr><td>${t('المخزون','Stock')}</td><td>${dpNum(p.stock)}</td></tr>` : ''}
           </table>
         </div>
 
