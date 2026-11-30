@@ -396,6 +396,7 @@ function loadImagePreview(imageUrl) {
 }
 function openAddProduct() {
   editingProductId = null;
+  window._pStockOpen = '';
   document.getElementById('productFormTitle').innerHTML = '<i class="fas fa-plus-circle"></i> إضافة منتج جديد';
   ['pAr','pEn','pShortAr','pShortEn','pDescAr','pDescEn','pBrand','pPrice','pOldPrice','pUnitQty'].forEach(id => document.getElementById(id).value = '');
   document.getElementById('pCat').value = 'dev';
@@ -452,6 +453,7 @@ function openEditProduct(id) {
   document.getElementById('pPointsManual').checked = p.manualPoints !== false;
   document.getElementById('pPoints').disabled = p.manualPoints === false;
   document.getElementById('pStock').value = (p.stock !== undefined && p.stock !== null) ? p.stock : '';
+  window._pStockOpen = (p.stock !== undefined && p.stock !== null) ? String(p.stock) : ''; // لمعرفة هل غيّر الأدمن المخزون فعلاً (R32)
   document.getElementById('productFormError').style.display = 'none';
   loadImagePreview(p.image || null);
   loadExtraImages(p.images || []);
@@ -489,6 +491,7 @@ function addSizeRow(data) {
   const row = document.createElement('div');
   row.className = 'size-row';
   row.dataset.childId = data && data.id ? String(data.id) : '';
+  row.dataset.origStock = (data && data.stock !== undefined && data.stock !== null) ? String(data.stock) : ''; // R32
   // خانة المقاس تأخذ سطراً كاملاً (لتتسع للكتابة)، وتحتها السعر والمخزون وزر الحذف
   row.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px dashed var(--border)';
   const val = (v) => (v === undefined || v === null) ? '' : escHtml(String(v));
@@ -516,7 +519,7 @@ function collectSizeRows() {
     const key = label.toLowerCase();
     if (seen.has(key)) return { error: `المقاس "${label}" مكرر` };
     seen.add(key);
-    rows.push({ id: el.dataset.childId ? parseInt(el.dataset.childId, 10) : null, label, price, stock: stockRaw === '' ? null : Math.max(0, parseInt(stockRaw, 10) || 0) });
+    rows.push({ id: el.dataset.childId ? parseInt(el.dataset.childId, 10) : null, stockUnchanged: !!el.dataset.childId && stockRaw === (el.dataset.origStock || ''), label, price, stock: stockRaw === '' ? null : Math.max(0, parseInt(stockRaw, 10) || 0) });
   }
   if (!rows.length) return { error: 'أضف مقاساً واحداً على الأقل' };
   return { rows };
@@ -989,6 +992,18 @@ function warnStoppedBundles(names) {
   if (uniq.length) showToast(`⚠️ أُوقفت الباقة: ${uniq.join('، ')} لأن أحد مقاساتها/موادها حُذف. راجعها ثم أعد تفعيلها.`, 'error');
 }
 
+// المخزون الحالي من السيرفر (R32): يحمي الحجوزات التي تمت بعد فتح نموذج التعديل من أن تُمسح عند الحفظ.
+// يرجع { ok:true, stock } أو { ok:false } عند تعذّر القراءة.
+async function dpFetchServerStock(id) {
+  try {
+    if (!await waitForFirebase(10)) return { ok: false };
+    const snap = await window._fbGetDocFromServer(window._fbDoc2('products', String(id)));
+    if (!snap.exists()) return { ok: true, missing: true };
+    const d = snap.data();
+    return { ok: true, stock: (d.stock === undefined ? null : d.stock) };
+  } catch (e) { return { ok: false }; }
+}
+
 async function saveProduct() {
   if (window._dpLazy && typeof dpEnsureAllKids === 'function') { try { await dpEnsureAllKids(); } catch (e) { showProductFormError('تعذّر تحميل مقاسات المنتج، تحقق من الاتصال وأعد المحاولة'); return; } }
   const ar = document.getElementById('pAr').value.trim();
@@ -1047,6 +1062,21 @@ async function saveProduct() {
   } else if (wasSizes) {
     productData.hasSizes = false;
     productData.sizeIds = [];
+  }
+  // R32: المخزون لا يُكتب من قيمة قديمة. إن لم يغيّره الأدمن بالنموذج نأخذ القيمة الحالية من السيرفر
+  if (editingProductId) {
+    const needFresh = [];
+    if (!hasSizes && String(document.getElementById('pStock').value) === String(window._pStockOpen || '')) needFresh.push({ kind: 'main', id: editingProductId });
+    if (hasSizes) sizeRows.forEach(r => { if (r.id && r.stockUnchanged) needFresh.push({ kind: 'kid', id: r.id, row: r }); });
+    if (needFresh.length) {
+      const results = await Promise.all(needFresh.map(x => dpFetchServerStock(x.id)));
+      if (results.some(r => !r.ok)) { showProductFormError('تعذّر قراءة المخزون الحالي من السيرفر، تحقق من الاتصال ثم أعد المحاولة'); return; }
+      needFresh.forEach((x, i) => {
+        if (results[i].missing) return;
+        if (x.kind === 'main') productData.stock = results[i].stock;
+        else x.row.stock = results[i].stock;
+      });
+    }
   }
   if (!editingProductId) {
     productData.icon = '📦'; // أيقونة افتراضية للمنتجات الجديدة فقط (تُستخدم إن لم تُرفع صورة)
@@ -1162,7 +1192,9 @@ async function confirmDelete() {
 // getClientPoints انتقلت إلى js/shared/loyalty.js
 
 // حفظ نقاط عميل
-async function saveClientPoints(uid, email, delta, logTemplate) {
+// orderGuard (اختياري) = { ref, flag }: يُكتب علم الطلب (pointsDeducted/earnPointsAwarded) داخل نفس المعاملة، فلا تُخصم/تُمنح
+// النقاط مرتين لو تكرّر الاستدعاء، ولا تبقى النقاط معدّلة بلا علم (R5). إن كان العلم مضبوطاً مسبقاً لا يتغير الرصيد ويرجع undefined.
+async function saveClientPoints(uid, email, delta, logTemplate, orderGuard) {
   if (!uid) { console.warn('saveClientPoints: uid مفقود'); return; }
 
   try {
@@ -1173,6 +1205,10 @@ async function saveClientPoints(uid, email, delta, logTemplate) {
     const ref = window._fbDoc2('points', uid);
     const finalBalance = await window._fbRunTransaction(async (tx) => {
       const snap = await tx.get(ref);
+      if (orderGuard && orderGuard.ref) {
+        const oSnap = await tx.get(orderGuard.ref);
+        if (oSnap.exists() && oSnap.data()[orderGuard.flag] === true) return undefined; // نُفِّذت سابقاً
+      }
       const current = snap.exists() ? (snap.data().balance || 0) : 0;
       const logs = snap.exists() ? (snap.data().logs || []) : [];
       const next = current + delta;
@@ -1180,8 +1216,10 @@ async function saveClientPoints(uid, email, delta, logTemplate) {
       const log = { ...logTemplate, balance: next };
       logs.unshift(log);
       tx.set(ref, { email, uid, balance: next, logs });
+      if (orderGuard && orderGuard.ref) tx.update(orderGuard.ref, { [orderGuard.flag]: true });
       return next;
     });
+    if (finalBalance === undefined) { console.warn('saveClientPoints: العملية نُفِّذت سابقاً لهذا الطلب، لم يتغير الرصيد'); return undefined; }
 
     const saved = JSON.parse(localStorage.getItem('dentapro_points') || '{}');
     saved[uid] = finalBalance;
@@ -1246,7 +1284,7 @@ async function renderAdminPoints() {
         <div style="display:flex;align-items:center;gap:14px;flex:1;min-width:0">
           <div style="width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--primary),var(--accent));
             display:flex;align-items:center;justify-content:center;color:#fff;font-size:18px;font-weight:800;flex-shrink:0">
-            ${(u.firstName||u.name||'؟').charAt(0)}
+            ${escHtml((u.firstName||u.name||'؟').charAt(0))}
           </div>
           <div style="flex:1;min-width:0">
             <div style="font-weight:800;font-size:14px;color:var(--primary-dark)">${escHtml(u.firstName || u.name || 'عميل')}</div>
@@ -1320,14 +1358,14 @@ function renderAdminOffers() {
     } else if (o.type === 'qty') {
       const p = products.find(x => x.id === o.productId);
       const tiersHtml = (o.tiers || []).map(tr =>
-        `<span style="background:#f0f8ff;border-radius:50px;padding:3px 10px;font-size:12px;font-weight:700;color:var(--primary);margin-left:4px">${tr.qty}× = ${tr.price} د.أ</span>`
+        `<span style="background:#f0f8ff;border-radius:50px;padding:3px 10px;font-size:12px;font-weight:700;color:var(--primary);margin-left:4px">${dpNum(tr.qty)}× = ${dpNum(tr.price)} د.أ</span>`
       ).join('');
       return `
       <div class="points-admin-card">
         <div style="display:flex;align-items:center;gap:14px;flex:1;min-width:0">
-          <div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#f0f8ff,#e8f3fb);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">${p?p.icon:'🏷️'}</div>
+          <div style="width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#f0f8ff,#e8f3fb);display:flex;align-items:center;justify-content:center;font-size:22px;flex-shrink:0">${p?escHtml(p.icon||''):'🏷️'}</div>
           <div style="flex:1;min-width:0">
-            <div style="font-weight:800;font-size:14px;color:var(--primary-dark)">🏷️ ${p?p.ar:'منتج محذوف'}</div>
+            <div style="font-weight:800;font-size:14px;color:var(--primary-dark)">🏷️ ${p?escHtml(p.ar):'منتج محذوف'}</div>
             <div style="margin-top:6px">${tiersHtml}</div>
             <div style="margin-top:6px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <span style="font-size:11px;font-weight:800;color:${o.active?'#15803d':'#94a3b8'}">${o.active?'● فعّال':'○ متوقف'}</span>
@@ -1345,7 +1383,7 @@ function renderAdminOffers() {
       const original = getBundleOriginalPrice(o);
       const itemsDetailHtml = (o.items || []).map(it => {
         const ip = products.find(x => x.id === it.productId);
-        return ip ? `<span style="background:#f0f8ff;border-radius:50px;padding:2px 10px;font-size:11px;font-weight:700;color:var(--primary);margin-left:4px;display:inline-block;margin-top:4px">${ip.ar} × ${it.qty}</span>` : '';
+        return ip ? `<span style="background:#f0f8ff;border-radius:50px;padding:2px 10px;font-size:11px;font-weight:700;color:var(--primary);margin-left:4px;display:inline-block;margin-top:4px">${escHtml(ip.ar)} × ${dpNum(it.qty)}</span>` : '';
       }).join('');
       return `
       <div class="points-admin-card">
@@ -1916,11 +1954,16 @@ async function saveHomeBannerSlide() {
 
 async function deleteHomeBannerSlide(id) {
   if (!confirm('هل أنت متأكد من حذف هذه الصورة؟')) return;
+  const _prevSlides = homeBannerSlides;
   homeBannerSlides = homeBannerSlides.filter(x => x.id !== id);
   try {
     await window._fbSetDoc(window._fbDoc2('store_data', 'home_banner_slides'), { slides: homeBannerSlides, updatedAt: new Date().toISOString() });
   } catch(e) {
+    homeBannerSlides = _prevSlides; // R35: لا نُبقي حذفاً محلياً لم يصل للسيرفر
     showToast('❌ فشل الحذف: ' + e.message, 'error');
+    renderAdminHomeBanner();
+    renderAdBanner();
+    return;
   }
   renderAdminHomeBanner();
   renderAdBanner();

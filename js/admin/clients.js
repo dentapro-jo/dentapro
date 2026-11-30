@@ -33,7 +33,7 @@ async function openClientsListModal() {
 
     // حساب مشتريات كل عميل مسجّل من طلباته المرتبطة بإيميله
     users.forEach(u => {
-      u.totalSpent = allOrders.filter(o => o.clientEmail === u.email).reduce((s,o) => s + (o.total||0), 0);
+      u.totalSpent = allOrders.filter(o => o.clientEmail === u.email && o.status !== 'cancelled').reduce((s,o) => s + (o.total||0), 0);
     });
 
     // تجميع طلبات وعروض أسعار الزوار (clientEmail === 'guest') حسب رقم الهاتف
@@ -51,7 +51,7 @@ async function openClientsListModal() {
 
     Object.keys(guestGroups).forEach(phone => {
       const items = guestGroups[phone];
-      const spent = items.filter(i => i._kind === 'order').reduce((s,o) => s + (o.total||0), 0);
+      const spent = items.filter(i => i._kind === 'order' && i.status !== 'cancelled').reduce((s,o) => s + (o.total||0), 0);
       const matchedUser = phoneToUser[phone];
       if (matchedUser) {
         // رقم هاتف الزائر يطابق عميل مسجّل فعلياً — يُحسب ضمن مشترياته، مو كعميل منفصل
@@ -269,7 +269,7 @@ async function openClientDetailModal(uid, email) {
         q.clientEmail === email || (uPhone && q.clientEmail === 'guest' && normalizePhone(q.phone) === uPhone)
       );
     }
-    const totalSpent = allOrders.reduce((s,o) => s + (o.total||0), 0);
+    const totalSpent = allOrders.filter(o => o.status !== 'cancelled').reduce((s,o) => s + (o.total||0), 0);
 
     let regDate = '—';
     if (u && u.createdAt) {
@@ -277,8 +277,8 @@ async function openClientDetailModal(uid, email) {
       if (!isNaN(d)) regDate = d.toLocaleDateString('ar-SA-u-ca-gregory', { year:'numeric', month:'long', day:'numeric' });
     }
 
-    const gpsLink = (u && u.profileLocationLat && u.profileLocationLng)
-      ? `<a href="https://www.google.com/maps?q=${u.profileLocationLat},${u.profileLocationLng}" target="_blank" style="color:var(--primary);text-decoration:underline"><i class="fas fa-map-marked-alt"></i> عرض على خرائط جوجل</a>`
+    const gpsLink = (u && u.profileLocationLat && u.profileLocationLng && isFinite(Number(u.profileLocationLat)) && isFinite(Number(u.profileLocationLng)))
+      ? `<a href="https://www.google.com/maps?q=${Number(u.profileLocationLat)},${Number(u.profileLocationLng)}" target="_blank" style="color:var(--primary);text-decoration:underline"><i class="fas fa-map-marked-alt"></i> عرض على خرائط جوجل</a>`
       : `<span style="color:var(--text-muted)">غير محدد</span>`;
 
     const nameDisplay = u ? (u.firstName||u.name||'عميل') : 'زائر';
@@ -448,7 +448,7 @@ function openClientAllOrdersModal(email) {
             const date = new Date(item.createdAt).toLocaleDateString('ar-SA-u-ca-gregory', { year:'numeric', month:'short', day:'numeric' });
             if (item._kind === 'order') {
               return `
-              <div onclick="showAdminOrderDetail('${item.id}')" style="padding:14px;border-radius:12px;border:1px solid var(--border);margin-bottom:10px;background:#fafcfe;cursor:pointer;transition:background 0.15s" onmouseover="this.style.background='#f0f8ff'" onmouseout="this.style.background='#fafcfe'">
+              <div onclick="showAdminOrderDetail('${escJsAttr(item.id)}')" style="padding:14px;border-radius:12px;border:1px solid var(--border);margin-bottom:10px;background:#fafcfe;cursor:pointer;transition:background 0.15s" onmouseover="this.style.background='#f0f8ff'" onmouseout="this.style.background='#fafcfe'">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                   <div>
                     <span style="font-size:11px;background:#e8f3fb;color:var(--primary);padding:2px 10px;border-radius:50px;font-weight:800">طلب</span>
@@ -462,7 +462,7 @@ function openClientAllOrdersModal(email) {
               </div>`;
             } else {
               return `
-              <div onclick="showQuoteOrderDetail('${item._docId}')" style="padding:14px;border-radius:12px;border:1px solid var(--border);margin-bottom:10px;background:#fafcfe;cursor:pointer;transition:background 0.15s" onmouseover="this.style.background='#f0f8ff'" onmouseout="this.style.background='#fafcfe'">
+              <div onclick="showQuoteOrderDetail('${escJsAttr(item._docId)}')" style="padding:14px;border-radius:12px;border:1px solid var(--border);margin-bottom:10px;background:#fafcfe;cursor:pointer;transition:background 0.15s" onmouseover="this.style.background='#f0f8ff'" onmouseout="this.style.background='#fafcfe'">
                 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
                   <div>
                     <span style="font-size:11px;background:#fdf4ff;color:#7e22ce;padding:2px 10px;border-radius:50px;font-weight:800">عرض سعر</span>
