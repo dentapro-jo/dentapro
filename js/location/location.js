@@ -72,7 +72,8 @@ var _pickerMarker = null;
 var _leafletLoaded = false;
 function loadLeafletIfNeeded() {
   if (_leafletLoaded) return Promise.resolve();
-  return new Promise((resolve) => {
+  if (window._leafletPromise) return window._leafletPromise;
+  window._leafletPromise = new Promise((resolve) => {
     const css = document.createElement('link');
     css.rel = 'stylesheet';
     css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css';
@@ -80,8 +81,11 @@ function loadLeafletIfNeeded() {
     const script = document.createElement('script');
     script.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
     script.onload = () => { _leafletLoaded = true; resolve(); };
+    // R10: عند فشل التحميل (شبكة/حاجب) نسمح بإعادة المحاولة لاحقاً بدل التعليق الدائم
+    script.onerror = () => { window._leafletPromise = null; try { script.remove(); css.remove(); } catch (e) {} resolve(); };
     document.head.appendChild(script);
   });
+  return window._leafletPromise;
 }
 
 // يجلب موقع المستخدم الحالي؛ لا يفشل أبداً: يرجع {lat,lng} أو null
@@ -548,6 +552,8 @@ logActivity('order_placed', { orderId: orderNum, total: getTotal() });
   document.getElementById('modalFooter').style.display  = 'none';
   document.getElementById('successScreen').classList.add('show');
   orderSubmitted = true;
+  // نسخة من الطلب المُرسل لزر واتساب في شاشة النجاح (السلة تُفرَّغ هنا فلا يصح القراءة منها) — R11
+  window._lastSubmittedOrder = { id: orderNum, items: cleanOrder.items || [], total: order.total, deliveryFee: order.deliveryFee, deliveryDetermined: order.deliveryDetermined, payMethod: cleanOrder.payMethod };
   clearCart();
   showToast(t('🎉 تم إرسال طلبك بنجاح!','🎉 Order submitted successfully!'), 'success');
 
@@ -610,7 +616,17 @@ function sendWhatsApp() {
   const phone = document.getElementById('countryCode').value + document.getElementById('phoneNumber').value;
   const addr = locationData.address || document.getElementById('addressInput').value;
   const notes = document.getElementById('orderNotes').value;
-  const items = dpDisplayItems(cart).map(i=>`• ${currentLang==='en'?i.en:i.ar}${i.sizesLabel ? ` (${i.sizesLabel})` : ''} × ${i.qty} = ${fmtPrice((i.price*i.qty))} ${t('د.أ','JD')}`).join('\n');
+  // بعد إرسال الطلب تكون السلة فارغة: نقرأ من الطلب المُرسل (R11)
+  const _o = (typeof orderSubmitted !== 'undefined' && orderSubmitted && window._lastSubmittedOrder) ? window._lastSubmittedOrder : null;
+  const _src = _o ? _o.items : cart;
+  const items = dpDisplayItems(_src).map(i => {
+    const byPts = _o && _o.payMethod === 'points' && (i.points || 0) > 0;
+    const amount = byPts ? `${(i.points || 0) * i.qty} ${t('نقطة','pts')}` : `${fmtPrice((i.price * i.qty))} ${t('د.أ','JD')}`;
+    return `• ${currentLang==='en'?i.en:i.ar}${i.sizesLabel ? ` (${i.sizesLabel})` : ''} × ${i.qty} = ${amount}`;
+  }).join('\n');
+  const _totalTxt = _o
+    ? (_o.deliveryDetermined === false ? `${fmtPrice(_o.total)} ${t('د.أ','JD')} (+ ${t('خدمة التوصيل','delivery')})` : `${fmtPrice(_o.total)} ${t('د.أ','JD')}`)
+    : `${fmtPrice(getTotal())} ${t('د.أ','JD')}`;
   const msg = encodeURIComponent(
     `🦷 *DentaPro Jo - ${t('طلب جديد','New Order')}*\n\n` +
     `🏥 ${t('العيادة','Clinic')}: ${clinic}\n` +
@@ -619,7 +635,8 @@ function sendWhatsApp() {
     `📍 ${t('الموقع','Location')}: ${addr}\n` +
     `${notes ? `🗒️ ${t('ملاحظات','Notes')}: ${notes}\n` : ''}` +
     `\n📦 ${t('المنتجات','Products')}:\n${items}\n\n` +
-    `💰 ${t('الإجمالي','Total')}: ${fmtPrice(getTotal())} ${t('د.أ','JD')}`
+    `💰 ${t('الإجمالي','Total')}: ${_totalTxt}` +
+    `${_o && _o.id ? `\n🔖 ${t('رقم الطلب','Order')}: #${_o.id}` : ''}`
   );
   window.open(`https://wa.me/962790408680?text=${msg}`, '_blank');
 }
