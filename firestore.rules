@@ -281,8 +281,10 @@ service cloud.firestore {
       allow get: if phoneKey.matches('^[0-9]{7,15}$');
       allow list: if isAdmin();
       allow create: if phoneKey.matches('^[0-9]{7,15}$') &&
-                       request.resource.data.keys().hasOnly(['uid']) &&
+                       request.resource.data.keys().hasOnly(['uid','email']) &&
                        request.resource.data.uid is string &&
+                       (!('email' in request.resource.data) ||
+                        (request.resource.data.email is string && request.resource.data.email.matches('^[0-9]{7,15}@dentapro[.]local$'))) &&
                        ((isLoggedIn() && request.resource.data.uid == request.auth.uid) || isAdmin());
       allow update: if false;
       allow delete: if isAdmin() || (isLoggedIn() && resource.data.uid == request.auth.uid);
