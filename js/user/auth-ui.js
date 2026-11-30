@@ -346,7 +346,7 @@ async function doLogin() {
   document.getElementById('loginError').style.display = 'none';
 
   if (!id || !pass) {
-    document.getElementById('loginErrorMsg').textContent = 'يرجى إدخال البريد الإلكتروني وكلمة المرور';
+    document.getElementById('loginErrorMsg').textContent = 'يرجى إدخال البريد الإلكتروني (أو رقم الهاتف) وكلمة المرور';
     document.getElementById('loginError').style.display = 'flex';
     return;
   }
@@ -357,17 +357,20 @@ async function doLogin() {
     return;
   }
 
+  let phoneLogin = false;
   try {
     let signInEmail = id;
-    // لو المُدخل مش بريد إلكتروني (ما فيه @)، نعتبره رقم هاتف ونلاقي البريد المرتبط فيه
+    // لو المُدخل مش بريد إلكتروني (ما فيه @)، نعتبره رقم هاتف: الحسابات المسجّلة بالهاتف فقط لها بريد داخلي
+    // <الرقم الموحّد>@dentapro.local نبنيه مباشرة (قراءة قائمة المستخدمين ممنوعة على الزائر). R15
     if (!id.includes('@')) {
-      const matched = await findRegisteredClientByPhone(id);
-      if (!matched || !matched.email) {
-        document.getElementById('loginErrorMsg').textContent = 'ما لقينا حساب مرتبط بهذا الرقم';
+      const norm = normalizeClientPhone(id);
+      if (!norm || norm.length < 7) {
+        document.getElementById('loginErrorMsg').textContent = 'رقم الهاتف غير صحيح';
         document.getElementById('loginError').style.display = 'flex';
         return;
       }
-      signInEmail = matched.email;
+      signInEmail = `${norm}@dentapro.local`;
+      phoneLogin = true;
     }
     const cred = await window._fbSignIn(window._auth, signInEmail, pass);
     const fbUser = cred.user;
@@ -375,7 +378,9 @@ async function doLogin() {
     loginSuccess({ ...resolved, email: fbUser.email, uid: fbUser.uid });
   } catch(e) {
     console.error('Login error:', e.code || e.message);
-    let msg = 'البريد الإلكتروني أو كلمة المرور غير صحيحة';
+    let msg = phoneLogin
+      ? 'رقم الهاتف أو كلمة المرور غير صحيحة. إن كان حسابك مسجّلاً ببريد إلكتروني حقيقي فادخل بالبريد.'
+      : 'البريد الإلكتروني أو كلمة المرور غير صحيحة';
     if (e.code === 'auth/too-many-requests') msg = '⏳ محاولات كثيرة، حاول لاحقاً';
     else if (e.code === 'auth/network-request-failed') msg = '📡 تعذّر الاتصال بالخادم، تحقق من اتصال الإنترنت';
     else if (e.code === 'auth/user-disabled') msg = '🚫 هذا الحساب معطّل، تواصل مع الإدارة';
@@ -420,7 +425,7 @@ function showClientWelcome(user) {
   banner.innerHTML = `
     <i class="fas fa-hand-sparkles"></i>
     <div>
-      <div style="font-weight:800;font-size:15px;color:var(--primary-dark)">أهلاً بك ${user.name}!</div>
+      <div style="font-weight:800;font-size:15px;color:var(--primary-dark)">أهلاً بك ${escHtml(user.name)}!</div>
     </div>`;
   host.appendChild(banner);
 }
