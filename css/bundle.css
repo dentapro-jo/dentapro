@@ -2918,3 +2918,20 @@ body.dark-mode .dp-size-pill{background:#1f3a4d; color:#9cd3f0}
   #orderModal .pay-method-sub{margin-top:0; font-size:12px; text-align:end}
   #orderModal .modal-footer{padding:12px 16px; gap:8px}
 }
+
+/* ===== شريحة النص الإعلاني: بلون خلفية المتجر، بلا حدود، بعرض كامل من اليمين لليسار ===== */
+#adBannerSection.dp-banner-text{
+  background:transparent !important;
+  border:0 !important;
+  border-radius:0 !important;
+  box-shadow:none !important;
+  width:100% !important;
+  margin-left:0 !important;
+  margin-right:0 !important;
+}
+#adBannerSection.dp-banner-text #adBannerSlide{
+  max-width:none !important;
+  width:100% !important;
+  background:transparent !important;
+}
+body.dark-mode #adBannerSection.dp-banner-text{background:transparent !important}
