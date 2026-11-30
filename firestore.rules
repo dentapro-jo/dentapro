@@ -15,6 +15,11 @@ service cloud.firestore {
     function isLoggedIn() {
       return request.auth != null;
     }
+
+    // نص اختياري: غير موجود/فارغ (null) أو نص بطول لا يتجاوز الحد
+    function strOk(v, max) {
+      return v == null || (v is string && v.size() <= max);
+    }
     
     match /products/{productId} {
       allow read: if true;
@@ -123,7 +128,8 @@ service cloud.firestore {
         (c.minPurchase == 0 || o.originalTotal >= c.minPurchase) &&
         (c.audience == 'all' || c.audience == 'new' || exists(targetPath)) &&
         (c.scope == 'all' || (o.couponEligibleTotal is number && o.couponEligibleTotal >= 0 && o.couponEligibleTotal <= o.originalTotal)) &&
-        u.discount <= (c.type == 'percent' ? base * c.value / 100 : c.value) + 0.011 &&
+        // بدون قسمة: القسمة على أعداد صحيحة (مثل سعر 1 × نسبة 99) قد تُقطع في القواعد فتُرفض الدفعة
+        (c.type == 'percent' ? u.discount * 100 <= base * c.value + 1.1 : u.discount <= c.value + 0.011) &&
         (c.maxDiscount == 0 || u.discount <= c.maxDiscount + 0.011) &&
         cc.usedCount == c.usedCount + 1 &&
         (c.maxTotal == 0 || cc.usedCount <= c.maxTotal) &&
@@ -154,7 +160,7 @@ service cloud.firestore {
 
     match /credit_payments/{pid} {
       allow read: if isStaff() || (isLoggedIn() && resource.data.clientUid == request.auth.uid);
-      allow create: if isStaff() &&
+      allow create: if isAdmin() &&
                        request.resource.data.keys().hasOnly(['clientUid','clientEmail','clientName','orderId','amount','date','note','createdBy','createdAt']) &&
                        request.resource.data.amount is number &&
                        request.resource.data.amount > 0 &&
@@ -177,6 +183,19 @@ service cloud.firestore {
         (!('couponCode' in request.resource.data) || request.resource.data.couponCode == null ||
           (isLoggedIn() && existsAfter(/databases/$(database)/documents/coupon_uses/$(orderId)))) &&
         request.resource.data.keys().hasAll(['id','clinic','doctor','phone','items','total','status','createdAt']) &&
+        // رقم الطلب = معرّف الوثيقة وبنمط آمن (يمنع حقن نص/وسوم عبر رقم الطلب)
+        request.resource.data.id is string &&
+        request.resource.data.id == orderId &&
+        orderId.matches('^[A-Za-z0-9_-]{3,60}$') &&
+        // حدود أطوال الحقول النصية (تمنع تضخيم القاعدة)
+        strOk(request.resource.data.get('clientName', null), 100) &&
+        strOk(request.resource.data.get('clinic', null), 150) &&
+        strOk(request.resource.data.get('doctor', null), 150) &&
+        strOk(request.resource.data.get('phone', null), 30) &&
+        strOk(request.resource.data.get('altPhone', null), 30) &&
+        strOk(request.resource.data.get('address', null), 500) &&
+        strOk(request.resource.data.get('notes', null), 2000) &&
+        strOk(request.resource.data.get('couponCode', null), 50) &&
         request.resource.data.pointsDeducted == false &&
         request.resource.data.items is list &&
         request.resource.data.items.size() > 0 &&
@@ -222,6 +241,12 @@ service cloud.firestore {
                       (isLoggedIn() && request.auth.token.email == resource.data.clientEmail);
 
       allow update: if (isStaff() &&
+                       (isAdmin() || request.resource.data.status != 'delivered' || resource.data.status == 'delivered' ||
+                         (resource.data.get('payMethod', 'money') != 'credit' && resource.data.get('payMethod', 'money') != 'points')) &&
+                       // المدير الفرعي لا يعدّل مبالغ طلب ذمم/نقاط بعد تسليمه (يغيّر الدين المسجّل)
+                       (isAdmin() || resource.data.status != 'delivered' ||
+                         (resource.data.get('payMethod', 'money') != 'credit' && resource.data.get('payMethod', 'money') != 'points') ||
+                         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['total','deliveryFee','deliveryDetermined'])) &&
                        request.resource.data.diff(resource.data).affectedKeys()
                          .hasOnly(['status','stockDeducted','pointsDeducted','earnPointsAwarded','stockReleased','deliveryFee','deliveryDetermined','total','couponRefunded']))
                        ||
@@ -250,6 +275,19 @@ service cloud.firestore {
                       request.resource.data.balance >= 0 &&
                       request.resource.data.logs is list;
     }
+    // فهرس أرقام الهواتف: مستند لكل رقم (برقمه الموحّد) يحمل معرّف صاحبه، لمنع تسجيل رقم واحد لحسابين.
+    // get: قراءة مستند رقم محدد فقط (للتحقق قبل التسجيل)؛ list للأدمن فقط. الإنشاء مرة واحدة (لا تعديل ولا استبدال).
+    match /phone_index/{phoneKey} {
+      allow get: if phoneKey.matches('^[0-9]{7,15}$');
+      allow list: if isAdmin();
+      allow create: if phoneKey.matches('^[0-9]{7,15}$') &&
+                       request.resource.data.keys().hasOnly(['uid']) &&
+                       request.resource.data.uid is string &&
+                       ((isLoggedIn() && request.resource.data.uid == request.auth.uid) || isAdmin());
+      allow update: if false;
+      allow delete: if isAdmin() || (isLoggedIn() && resource.data.uid == request.auth.uid);
+    }
+
 match /delivery_settings/{userId} {
       allow read: if userId == '_global' || isStaff() ||
                       (isLoggedIn() && request.auth.uid == userId);
@@ -275,7 +313,7 @@ match /delivery_settings/{userId} {
                         // إذا لم يحمل مستنده حقل role، وهو فحص زائد.
                         request.resource.data.email.lower() == request.auth.token.email.lower() &&
                         request.resource.data.diff(resource.data).affectedKeys()
-                          .hasOnly(['firstName','clinic','phone','email','profileLocationText','profileLocationLat','profileLocationLng','altPhone','updatedAt']));
+                          .hasOnly(['firstName','clinic','phone','profileLocationText','profileLocationLat','profileLocationLng','altPhone','updatedAt']));
 
       allow delete: if isAdmin() ||
                        (isLoggedIn() && request.auth.uid == userId);
@@ -308,6 +346,9 @@ match /delivery_settings/{userId} {
           'id','clientName','clientEmail','clinic','phone','items','notes','attachedImage','status','createdAt'
         ]) &&
         request.resource.data.status == 'pending' &&
+        request.resource.data.id is string &&
+        request.resource.data.id == quoteId &&
+        quoteId.matches('^[A-Za-z0-9_-]{3,60}$') &&
         request.resource.data.items is list &&
         request.resource.data.items.size() > 0 &&
         request.resource.data.items.size() <= 50 &&
