@@ -158,6 +158,12 @@ function escHtml(str) {
   return d.innerHTML;
 }
 
+// قيمة رقمية آمنة للعرض داخل HTML: أي نص غير رقمي يصبح 0 (تمنع حقن وسوم عبر حقول مثل qty/points القادمة من طلبات الزوار)
+function dpNum(v) {
+  const n = Number(v);
+  return isFinite(n) ? n : 0;
+}
+
 // Escape a value for a single-quoted JavaScript string inside an HTML attribute.
 function escJsAttr(str) {
   if (str == null) return '';
@@ -658,11 +664,10 @@ async function sendContactMessage() {
   }
 
   try {
-    if (window._fbAddDoc && window._fbCollection && window._db) {
-      await window._fbAddDoc(window._fbCollection(window._db, 'contact_messages'), {
-        name, email, message, createdAt: new Date().toISOString()
-      });
-    }
+    if (!(window._fbAddDoc && window._fbCollection && window._db)) throw new Error('firebase-not-ready');
+    await window._fbAddDoc(window._fbCollection(window._db, 'contact_messages'), {
+      name, email, message, createdAt: new Date().toISOString()
+    });
     showToast('✅ تم إرسال رسالتك بنجاح، سنتواصل معك قريبًا', 'success');
     document.getElementById('contactName').value = '';
     document.getElementById('contactEmail').value = '';
@@ -1096,9 +1101,9 @@ async function trackGuestOrder() {
             <div class="order-items-list">
               ${(data.items||[]).map(i=>`
                 <div class="order-item-row">
-                  <div class="order-item-icon">${i.icon||'📦'}</div>
+                  <div class="order-item-icon">${escHtml(i.icon||'📦')}</div>
                   <div style="flex:1;font-weight:600">${escHtml(i.ar)}</div>
-                  <div style="color:var(--text-muted)">${i.qty?`× ${i.qty}`:''}</div>
+                  <div style="color:var(--text-muted)">${i.qty?`× ${dpNum(i.qty)}`:''}</div>
                 </div>`).join('')}
             </div>
             ${(data.status==='priced'||data.status==='accepted') ? `<div style="text-align:left;font-weight:900;color:var(--primary);margin-top:10px">الإجمالي: ${fmtPrice(total)} د.أ</div>` : ''}
@@ -1121,7 +1126,7 @@ async function trackGuestOrder() {
                 <div class="order-item-row">
                   <div class="order-item-icon">${escHtml(i.icon || '')}</div>
                   <div style="flex:1;font-weight:600">${escHtml(i.ar)}</div>
-                  <div style="color:var(--text-muted)">× ${i.qty}</div>
+                  <div style="color:var(--text-muted)">× ${dpNum(i.qty)}</div>
                 </div>`).join('')}
             </div>
             <div style="text-align:left;font-weight:900;color:var(--primary);margin-top:10px">
