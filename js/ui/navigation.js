@@ -807,9 +807,25 @@ function armHomeGuard() {
   history.pushState({ page: 'home', guard: true }, '', window.location.href);
 }
 
-// نبني السجل الأساسي: حالة جذر عادية، وفوقها الحارس مباشرة
+// Chrome (أندرويد/سطح المكتب) يتجاوز عند زر الرجوع أي حالة سجل أُضيفت بلا تفاعل من المستخدم (حماية من اختطاف زر الرجوع)،
+// فالحارس المُضاف عند التحميل أو من مؤقّت كان يُتجاوز ويخرج المتجر من أول ضغطة. لذلك نؤجّل إضافته إلى أول لمسة/نقرة حقيقية.
+var _homeGuardNeedsArm = false;
+function dpArmHomeGuardSoon() {
+  if (history.state && history.state.guard) { _homeGuardArmed = true; _homeGuardNeedsArm = false; return; } // نحن أصلاً على حالة الحارس
+  if (_homeGuardArmed) return;
+  if (navigator.userActivation && navigator.userActivation.isActive) { armHomeGuard(); return; }
+  _homeGuardNeedsArm = true; // يُسلَّح عند أول تفاعل
+}
+['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => document.addEventListener(ev, () => {
+  if (!_homeGuardNeedsArm) return;
+  if (pageHistory.length > 1 || uiLayerStack.length > 0) return; // ننتظر العودة للرئيسية دون نوافذ مفتوحة
+  _homeGuardNeedsArm = false;
+  if (!_homeGuardArmed && !(history.state && history.state.guard)) armHomeGuard();
+}, true));
+
+// نبني السجل الأساسي: حالة جذر عادية، وفوقها الحارس عند أول تفاعل
 history.replaceState({ page: 'home' }, '', window.location.href);
-armHomeGuard();
+dpArmHomeGuardSoon();
 
 function goBack() {
   if (pageHistory.length > 1) {
@@ -856,12 +872,12 @@ window.addEventListener('popstate', (e) => {
     _homeGuardArmed = false;
     if (!_exitWarningShown) {
       _exitWarningShown = true;
-      showToast('اضغط رجوع مرة أخرى للخروج من التطبيق', '');
+      showToast((typeof t === 'function') ? t('اضغط تراجع مرتين متتاليتين للخروج', 'Press back twice in a row to exit') : 'اضغط تراجع مرتين متتاليتين للخروج', '');
       // إن لم يضغط المستخدم رجوع خلال 3 ثوانٍ، نعيد تسليح الحارس ليحميه مرة أخرى لاحقاً
       clearTimeout(_exitWarningTimer);
       _exitWarningTimer = setTimeout(() => {
         _exitWarningShown = false;
-        armHomeGuard();
+        dpArmHomeGuardSoon(); // يُسلَّح عند أول لمسة (الإضافة بلا تفاعل يتجاوزها Chrome)
       }, 3000);
     }
     // لا داعي لأي إجراء إضافي هنا: لو ضغط المستخدم رجوع مرة ثانية الآن،
@@ -922,7 +938,7 @@ function showPage(page) {
   if (page === 'home') {
     activatePageSection('homePage');
     // كل مرة نصل فيها فعلياً لجذر الصفحة الرئيسية (تنقل عادي أو رجوع)، نعيد تسليح حارس الخروج
-    if (pageHistory.length <= 1) armHomeGuard();
+    if (pageHistory.length <= 1) dpArmHomeGuardSoon();
     if (typeof pageScrollPositions[page] === 'number') {
       const savedY = pageScrollPositions[page];
       requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, savedY)));
