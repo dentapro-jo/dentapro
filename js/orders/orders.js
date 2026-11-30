@@ -104,8 +104,10 @@ function getOrderBreakdown(order) {
 
 // تحديد رابط خريطة من بيانات الطلب
 function getOrderMapLink(order) {
-  if (order.locationLat && order.locationLng) {
-    return `https://www.google.com/maps/search/?api=1&query=${order.locationLat},${order.locationLng}`;
+  // الإحداثيات تُحوَّل لأرقام صريحة: لا يدخل الرابط أي نص آخر
+  const _lat = Number(order.locationLat), _lng = Number(order.locationLng);
+  if (order.locationLat && order.locationLng && isFinite(_lat) && isFinite(_lng)) {
+    return `https://www.google.com/maps/search/?api=1&query=${_lat},${_lng}`;
   }
   if (order.address) {
     // استخراج إحداثيات (أرقام عشرية) من نص العنوان إن وُجدت، حتى لو مكتوبة بصيغة عربية
@@ -183,7 +185,7 @@ function renderClientOrders() {
         <div class="order-track-header">
           <div>
             <div class="order-track-num">
-              <i class="fas fa-receipt" style="color:var(--primary-light)"></i> #${order.id}
+              <i class="fas fa-receipt" style="color:var(--primary-light)"></i> #${escHtml(order.id)}
             </div>
             <div class="order-track-date">📅 ${date} · ${escHtml(order.clinic)}</div>
           </div>
@@ -192,7 +194,7 @@ function renderClientOrders() {
             ${order.payMethod === 'points'
               ? `<div class="order-track-total" style="background:#fffbeb;color:#92400e;border:1.5px solid #f59e0b">${formatOrderTotal(order)}</div>`
               : `<div class="order-track-total">${fmtPrice(order.total)} د.أ${order.payMethod === 'credit' ? ' <span style="color:#6d28d9">ذمم</span>' : ''}${deliveryLineHTML(order.deliveryFee, order.deliveryDetermined)}</div>`}
-            <button onclick="printOrderInvoice('${order.id}')"
+            <button onclick="printOrderInvoice('${escJsAttr(order.id)}')"
               style="padding:6px 16px;border-radius:50px;background:#f0f8ff;color:#0a5c8a;
                      border:1.5px solid #d0e4ef;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">
               <i class="fas fa-print"></i> طباعة
@@ -206,7 +208,7 @@ function renderClientOrders() {
               <div class="order-item-row">
                 <div class="order-item-icon">${escHtml(item.icon || '')}</div>
                 <div style="flex:1;font-weight:600;color:var(--primary-dark)">${escHtml(item.ar || '')}${isStaff() ? dpIdTag(item) : ''}${dpSizesSub(item, isStaff())}</div>
-                <div style="color:var(--text-muted)">× ${item.qty}</div>
+                <div style="color:var(--text-muted)">× ${dpNum(item.qty)}</div>
                 <div style="font-weight:800;color:${order.payMethod === 'points' ? '#d97706' : 'var(--primary)'}">
                   ${order.payMethod === 'points'
                     ? `🏆 ${(item.points||0)*item.qty} نقطة`
@@ -479,7 +481,10 @@ async function reconcileGuestRecordNames(records) {
   const guestRecords = (records || []).filter(r => r.clientEmail === 'guest' && r.phone);
   if (!guestRecords.length || !window._fbGetDocs || !window._fbCollection || !window._db) return;
   try {
-    const snap = await window._fbGetDocs(window._fbCollection(window._db, 'users'));
+    // R3: كاش لقطة المستخدمين 5 دقائق لتجنب إعادة قراءة كل المستخدمين عند كل عرض للطلبات
+    let snap;
+    if (window._dpUsersSnapCache && Date.now() - window._dpUsersSnapCache.t < 300000) snap = window._dpUsersSnapCache.s;
+    else { snap = await window._fbGetDocs(window._fbCollection(window._db, 'users')); window._dpUsersSnapCache = { t: Date.now(), s: snap }; }
     const usersByPhone = {};
     snap.docs.forEach(d => {
       const user = { ...d.data(), uid: d.id };
@@ -588,7 +593,7 @@ async function _renderAdminOrdersInner() {
           </select>
         </div>
         <div>
-          <button onclick="showAdminOrderDetail('${order.id}')"
+          <button onclick="showAdminOrderDetail('${escJsAttr(order.id)}')"
             style="padding:6px 12px;border-radius:50px;background:#e8f3fb;color:var(--primary);
                    border:none;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer">
             <i class="fas fa-eye"></i> عرض
@@ -704,43 +709,35 @@ async function updateOrderStatus(docId, orderId, newStatus) {
 // (المحجوز وقت الإرسال عبر reserveOrderStock لا يُخصم ثانية؛ والطلب الملغي الذي أُعيد فتحه يُخصم من جديد لأن الكمية رجعت عند الإلغاء)
     const stockCurrentlyHeld = !!(order && (order.stockReserved || order.stockDeducted) && !order.stockReleased);
     if (newStatus !== 'cancelled' && order && !stockCurrentlyHeld) {
-      await ensureAllProductsLoaded(); // نضمن أن كل المنتجات محمّلة محلياً قبل تعديل مخزونها
-      const changedProducts = [];
-      const stockCrossings = [];
-      (order.items || []).forEach(item => {
-        if (item.isBundle && item.bundleItems) {
-          item.bundleItems.forEach(bi => {
-            const prod = products.find(x => x.id === bi.productId);
-            if (prod && prod.stock !== undefined && prod.stock !== null) {
-              const prevStock = prod.stock;
-              prod.stock = Math.max(0, prod.stock - (bi.qty * item.qty));
-              changedProducts.push(prod);
-              stockCrossings.push({ name: prod.ar, prev: prevStock, next: prod.stock });
-            }
-          });
-        } else {
-          const prod = products.find(x => x.id === item.id);
-          if (prod && prod.stock !== undefined && prod.stock !== null) {
-            const prevStock = prod.stock;
-            prod.stock = Math.max(0, prod.stock - item.qty);
-            changedProducts.push(prod);
-            stockCrossings.push({ name: prod.ar, prev: prevStock, next: prod.stock });
-          }
-        }
-      });
-      if (changedProducts.length) {
+      // R6: الخصم يتم بمعاملة ذرّية على المخزون الحالي بالسيرفر (لا من نسخة محلية قد تكون قديمة)
+      await ensureAllProductsLoaded();
+      let stockCrossings = [];
+      let stockDeductOk = true;
+      try {
+        stockCrossings = await dpDeductStockLenient(order.items);
+      } catch (stockErr) {
+        stockDeductOk = false;
+        console.warn('⚠️ خطأ أثناء تحديث المخزون في Firebase:', stockErr.message);
+        showToast('⚠️ تعذّر خصم المخزون لهذا الطلب، تحقق من الاتصال ثم أعد تغيير الحالة', 'error');
+      }
+      if (stockCrossings.length) {
+        // تحديث النسخة المحلية وإبلاغ كاش الزوار بتغيّر الكتالوج (كما كان يفعل saveProductToFirebase سابقاً)
+        const bumpIds = [], parentIds = new Set();
+        stockCrossings.forEach(c => {
+          const prod = products.find(x => x.id === c.id);
+          if (prod) { prod.stock = c.next; if (!(prod.parentId && window._dpLazyDocFlag === true)) bumpIds.push(prod.id); if (prod.parentId) parentIds.add(prod.parentId); }
+        });
         cacheProductsLocally();
-        try {
-          await Promise.all(changedProducts.map(p => saveProductToFirebase(p)));
-        } catch(stockErr) {
-          console.warn('⚠️ خطأ أثناء تحديث المخزون في Firebase:', stockErr.message);
-        }
+        try { if (bumpIds.length) dpBumpCatalogVersion(bumpIds, 'set'); } catch (e) {}
+        parentIds.forEach(pid => { try { dpRefreshParentSummary(pid); } catch (e) {} });
+        if (typeof renderAdminTable === 'function') renderAdminTable();
       }
       // نفس المنتج قد يتكرر في الطلب: نُرسل إشعاراً واحداً بآخر قيمة لكل منتج (من أول قيمة سابقة إلى آخر قيمة)
       const _byName = {};
       stockCrossings.forEach(c => { _byName[c.name] = _byName[c.name] ? { name: c.name, prev: _byName[c.name].prev, next: c.next } : c; });
       Object.values(_byName).forEach(c => notifyStockLevel(c.name, c.prev, c.next));
-      await window._fbUpdateDoc(window._fbDoc(docId), { stockDeducted: true, stockReleased: false });
+      if (stockDeductOk)
+        await window._fbUpdateDoc(window._fbDoc(docId), { stockDeducted: true, stockReleased: false });
     }
     // خصم النقاط تلقائياً فقط عند التسليم، وفقط إذا لم تُخصم من قبل
     if (newStatus === 'delivered' && order.payMethod === 'points' && !order.pointsDeducted) {
@@ -750,8 +747,7 @@ async function updateOrderStatus(docId, orderId, newStatus) {
         reason: `شراء بالنقاط — طلب #${order.id || orderId}`,
         date: new Date().toISOString(),
       };
-      const balAfterSpend = await saveClientPoints(order.clientUid, order.clientEmail, -(order.totalPoints || 0), log);
-      await window._fbUpdateDoc(window._fbDoc(docId), { pointsDeducted: true });
+      const balAfterSpend = await saveClientPoints(order.clientUid, order.clientEmail, -(order.totalPoints || 0), log, { ref: window._fbDoc(docId), flag: 'pointsDeducted' });
       if (typeof balAfterSpend === 'number') {
         showToast(`🏆 خُصم ${order.totalPoints || 0} نقطة — رصيد العميل الآن ${balAfterSpend} نقطة`, 'success');
         if (document.getElementById('adminPointsList') && typeof renderAdminPoints === 'function') renderAdminPoints();
@@ -773,7 +769,7 @@ async function updateOrderStatus(docId, orderId, newStatus) {
             reason: `نقاط تلقائية من الطلب #${order.id || orderId}`,
             date: new Date().toISOString(),
           };
-          const balAfterEarn = await saveClientPoints(order.clientUid, order.clientEmail, earnedPoints, log);
+          const balAfterEarn = await saveClientPoints(order.clientUid, order.clientEmail, earnedPoints, log, { ref: window._fbDoc(docId), flag: 'earnPointsAwarded' });
           if (typeof balAfterEarn === 'number') {
             showToast(`🏆 أُضيف ${earnedPoints} نقطة — رصيد العميل الآن ${balAfterEarn} نقطة`, 'success');
             if (document.getElementById('adminPointsList') && typeof renderAdminPoints === 'function') renderAdminPoints();
@@ -819,7 +815,7 @@ async function dpAwardPendingEarnPoints(docId) {
       if (earned > 0) {
         const bal = await saveClientPoints(order.clientUid, order.clientEmail, earned, {
           type: 'earn', amount: earned, reason: `نقاط تلقائية من الطلب #${order.id}`, date: new Date().toISOString()
-        });
+        }, { ref: window._fbDoc(docId), flag: 'earnPointsAwarded' });
         if (typeof bal === 'number') showToast(`🏆 أُضيف ${earned} نقطة — رصيد العميل الآن ${bal} نقطة`, 'success');
       }
     }
@@ -848,9 +844,9 @@ function printOrderInvoice(orderId) {
     return `
     <tr>
       <td>${escHtml(item.ar)}${dpIdTag(item)}${(item.sizesLabelId || item.sizesLabel) ? `<br><small style="color:#5a7a90">${escHtml(item.sizesLabelId || item.sizesLabel)}</small>` : ''}</td>
-      <td style="text-align:center">${item.qty}</td>
+      <td style="text-align:center">${dpNum(item.qty)}</td>
       <td style="text-align:center">${itemPaidByPoints
-        ? `${(item.points||0)} نقطة`
+        ? `${dpNum(item.points)} نقطة`
         : `${fmtPrice(item.price)} د.أ`}</td>
       <td style="text-align:center;font-weight:700">${itemPaidByPoints
         ? `${(item.points||0)*item.qty} نقطة`
@@ -862,7 +858,7 @@ function printOrderInvoice(orderId) {
   win.document.write(`
     <!DOCTYPE html>
     <html lang="ar" dir="rtl"><head><meta charset="UTF-8">
-    <title>فاتورة طلب #${order.id}</title>
+    <title>فاتورة طلب #${escHtml(order.id)}</title>
     <style>
       body{font-family:'Cairo',Arial,sans-serif;padding:32px;color:#0f2133}
       h1{color:#0a5c8a;margin-bottom:4px}
@@ -877,7 +873,7 @@ function printOrderInvoice(orderId) {
     </style></head>
     <body>
       <h1>🦷 DentaPro Jo</h1>
-      <div class="muted">فاتورة طلب رقم #${order.id} — ${date}</div>
+      <div class="muted">فاتورة طلب رقم #${escHtml(order.id)} — ${date}</div>
       <div class="grid">
         <div class="box"><strong>العميل:</strong> ${escHtml(order.clientName)}</div>
         <div class="box"><strong>العيادة:</strong> ${escHtml(order.clinic) || '—'}</div>
@@ -914,7 +910,7 @@ function showAdminOrderDetail(orderId) {
   if (!order) return;
   const date = new Date(order.createdAt).toLocaleDateString('ar-SA-u-ca-gregory', { year:'numeric', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit' });
   document.querySelector('#deleteConfirmModal .modal-header').style.background = 'linear-gradient(135deg,#0a5c8a,#1a8bbf)';
-  document.querySelector('#deleteConfirmModal .modal-title').innerHTML = `<i class="fas fa-receipt"></i> تفاصيل الطلب #${order.id}`;
+  document.querySelector('#deleteConfirmModal .modal-title').innerHTML = `<i class="fas fa-receipt"></i> تفاصيل الطلب #${escHtml(order.id)}`;
   document.querySelector('#deleteConfirmModal .modal-body').innerHTML = `
     <div style="text-align:right">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
@@ -972,7 +968,7 @@ function showAdminOrderDetail(orderId) {
           <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--border);font-size:13px">
             <span style="font-size:22px">${escHtml(item.icon || '')}</span>
             <span style="flex:1;font-weight:600">${escHtml(item.ar || '')}${dpIdTag(item)}${dpSizesSub(item, true)}</span>
-            <span style="color:var(--text-muted)">× ${item.qty}</span>
+            <span style="color:var(--text-muted)">× ${dpNum(item.qty)}</span>
             <span style="font-weight:800;color:${itemPaidByPoints?'#d97706':'var(--primary)'}">
               ${itemPaidByPoints
                 ? `🏆 ${(item.points||0)*item.qty} نقطة`
@@ -1007,13 +1003,13 @@ function showAdminOrderDetail(orderId) {
     <button class="btn-back" onclick="closeDeleteConfirm();renderAdminOrders()">
       <i class="fas fa-arrow-right"></i> رجوع
     </button>
-    <button onclick="sendWhatsAppAdmin('${order.id}')" style="padding:12px 20px;border-radius:50px;background:#25d366;color:#fff;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px">
+    <button onclick="sendWhatsAppAdmin('${escJsAttr(order.id)}')" style="padding:12px 20px;border-radius:50px;background:#25d366;color:#fff;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px">
       <i class="fab fa-whatsapp"></i> تواصل مع العميل
     </button>
     <button onclick="openDeliveryContact('${escJsAttr(order.id)}')" style="padding:12px 20px;border-radius:50px;background:#0f766e;color:#fff;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px">
       <i class="fas fa-motorcycle"></i> التواصل مع التوصيل
     </button>
-    <button onclick="printOrderInvoice('${order.id}')" style="padding:12px 20px;border-radius:50px;background:#0a5c8a;color:#fff;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px">
+    <button onclick="printOrderInvoice('${escJsAttr(order.id)}')" style="padding:12px 20px;border-radius:50px;background:#0a5c8a;color:#fff;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px">
       <i class="fas fa-print"></i> طباعة الفاتورة
     </button>`;
   document.getElementById('deleteConfirmModal').classList.add('open');
@@ -1108,7 +1104,7 @@ async function renderAdminQuotes() {
       </div>` : ''}
       ${q.attachedImage ? `
       <div>
-        <img src="${cldOptimize(q.attachedImage,200)}" loading="lazy" onclick="window.open('${escJsAttr(q.attachedImage)}','_blank')"
+        <img src="${escHtml(cldOptimize(q.attachedImage,200))}" loading="lazy" onclick="window.open('${escJsAttr(q.attachedImage)}','_blank')"
           style="max-width:120px;max-height:120px;border-radius:10px;border:2px solid var(--border);cursor:pointer" title="اضغط لعرض الصورة بالحجم الكامل">
       </div>` : ''}
       ${q.notes ? `<div style="font-size:13px;color:var(--text-muted);background:#fffbeb;padding:8px 12px;border-radius:8px"><i class="fas fa-sticky-note" style="color:var(--accent2)"></i> ${escHtml(q.notes)}</div>` : ''}
@@ -1159,10 +1155,10 @@ function openPriceQuoteModal(docId) {
       <span style="font-size:22px;flex-shrink:0">${escHtml(i.icon || '')}</span>
       <div style="flex:1;min-width:0">
         <div style="font-weight:700;font-size:13px">${escHtml(i.ar)} ${i.isCustom ? `<span style="font-size:10px;background:#fff7ed;color:#c2410c;border:1px solid #fed7aa;border-radius:50px;padding:2px 8px;font-weight:700;margin-right:6px">⚠️ غير مدرجة بالمتجر</span>` : ''}</div>
-        <div style="font-size:11px;color:var(--text-muted)">${i.qty ? `الكمية المطلوبة: ${i.qty}` : 'الكمية غير محددة من العميل'}</div>
+        <div style="font-size:11px;color:var(--text-muted)">${i.qty ? `الكمية المطلوبة: ${dpNum(i.qty)}` : 'الكمية غير محددة من العميل'}</div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-        <input type="number" min="1" placeholder="الكمية" value="${i.qty || ''}" id="quoteItemQty_${idx}" style="width:80px;padding:7px 8px;border-radius:8px;border:1.5px solid var(--border);font-family:inherit;font-size:13px;text-align:center">
+        <input type="number" min="1" placeholder="الكمية" value="${dpNum(i.qty) || ''}" id="quoteItemQty_${idx}" style="width:80px;padding:7px 8px;border-radius:8px;border:1.5px solid var(--border);font-family:inherit;font-size:13px;text-align:center">
         <input type="number" min="0" step="0.01" placeholder="سعر الوحدة" value="${i.unitPrice || ''}" id="quoteItemPrice_${idx}" style="width:100px;padding:7px 8px;border-radius:8px;border:1.5px solid var(--border);font-family:inherit;font-size:13px;text-align:center">
       </div>
     </div>`;
@@ -1310,7 +1306,7 @@ function showQuoteOrderDetail(docId) {
   const orderStatus = linkedOrderForDetail ? (linkedOrderForDetail.status || 'pending') : 'pending';
 
   document.querySelector('#deleteConfirmModal .modal-header').style.background = 'linear-gradient(135deg,#0a5c8a,#1a8bbf)';
-  document.querySelector('#deleteConfirmModal .modal-title').innerHTML = `<i class="fas fa-file-invoice-dollar"></i> تفاصيل طلب عرض السعر #${q.id}`;
+  document.querySelector('#deleteConfirmModal .modal-title').innerHTML = `<i class="fas fa-file-invoice-dollar"></i> تفاصيل طلب عرض السعر #${escHtml(q.id)}`;
   document.querySelector('#deleteConfirmModal .modal-body').innerHTML = `
     <div style="text-align:right">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px">
@@ -1336,7 +1332,7 @@ function showQuoteOrderDetail(docId) {
           <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--border);font-size:13px">
             <span style="font-size:22px">${escHtml(i.icon || '')}</span>
             <span style="flex:1;font-weight:600">${escHtml(i.ar)}${dpSizesSub(i)}</span>
-            <span style="color:var(--text-muted)">× ${i.qty||1}</span>
+            <span style="color:var(--text-muted)">× ${dpNum(i.qty)||1}</span>
             <span style="font-weight:800;color:var(--primary)">${fmtPrice(((i.unitPrice||0)*(i.qty||1)))} د.أ</span>
           </div>`).join('')}
         <div style="border-top:1px dashed var(--border);margin-top:10px;padding-top:10px;display:flex;flex-direction:column;gap:6px;font-size:13px">
@@ -1355,7 +1351,7 @@ function showQuoteOrderDetail(docId) {
       ${q.attachedImage ? `
       <div style="margin-bottom:12px">
         <div style="font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:8px"><i class="fas fa-image" style="color:var(--primary-light)"></i> صورة مرفقة من العميل</div>
-        <img src="${cldOptimize(q.attachedImage,400)}" loading="lazy" onclick="window.open('${escJsAttr(q.attachedImage)}','_blank')"
+        <img src="${escHtml(cldOptimize(q.attachedImage,400))}" loading="lazy" onclick="window.open('${escJsAttr(q.attachedImage)}','_blank')"
           style="max-width:220px;max-height:220px;border-radius:12px;border:2px solid var(--border);cursor:pointer" title="اضغط لعرض الصورة بالحجم الكامل">
       </div>` : ''}
       ${q.notes?`<div style="background:#fffbeb;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:12px"><i class="fas fa-sticky-note" style="color:var(--accent2)"></i> ${escHtml(q.notes)}</div>`:''}
@@ -1366,10 +1362,10 @@ function showQuoteOrderDetail(docId) {
     <button class="btn-back" onclick="closeDeleteConfirm();renderAdminQuotes()">
       <i class="fas fa-arrow-right"></i> رجوع
     </button>
-    <button onclick="sendWhatsAppQuote('${q._docId}')" style="padding:12px 20px;border-radius:50px;background:#25d366;color:#fff;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px">
+    <button onclick="sendWhatsAppQuote('${escJsAttr(q._docId)}')" style="padding:12px 20px;border-radius:50px;background:#25d366;color:#fff;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px">
       <i class="fab fa-whatsapp"></i> تواصل مع العميل
     </button>
-    <button onclick="printQuoteInvoice('${q._docId}')" style="padding:12px 20px;border-radius:50px;background:#0a5c8a;color:#fff;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px">
+    <button onclick="printQuoteInvoice('${escJsAttr(q._docId)}')" style="padding:12px 20px;border-radius:50px;background:#0a5c8a;color:#fff;border:none;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;gap:7px">
       <i class="fas fa-print"></i> طباعة الفاتورة
     </button>`;
   document.getElementById('deleteConfirmModal').classList.add('open');
@@ -1396,7 +1392,7 @@ function printQuoteInvoice(docId) {
   win.document.write(`
     <!DOCTYPE html>
     <html lang="ar" dir="rtl"><head><meta charset="UTF-8">
-    <title>فاتورة عرض سعر #${q.id}</title>
+    <title>فاتورة عرض سعر #${escHtml(q.id)}</title>
     <style>
       body{font-family:'Cairo',Arial,sans-serif;padding:32px;color:#0f2133}
       h1{color:#0a5c8a;margin-bottom:4px}
@@ -1411,7 +1407,7 @@ function printQuoteInvoice(docId) {
     </style></head>
     <body>
       <h1>🦷 DentaPro Jo</h1>
-      <div class="muted">فاتورة عرض سعر رقم #${q.id} — ${date}</div>
+      <div class="muted">فاتورة عرض سعر رقم #${escHtml(q.id)} — ${date}</div>
       <div class="grid">
         <div class="box"><strong>العميل:</strong> ${escHtml(q.clientName)}</div>
         <div class="box"><strong>العيادة:</strong> ${escHtml(q.clinic||'—')}</div>
@@ -1770,17 +1766,6 @@ function openEditProfile() {
           <input type="tel" class="form-input" id="epAltPhone" value="${escHtml(currentUser.altPhone||'')}" placeholder="07XXXXXXXX">
         </div>
         <div class="form-group">
-          <label class="form-label"><i class="fas fa-envelope" style="color:var(--primary-light)"></i> البريد الإلكتروني</label>
-          <input type="email" class="form-input" id="epEmail" value="${escHtml(currentUser.email||'')}" placeholder="بريدك الإلكتروني" oninput="toggleEpPasswordField()">
-        </div>
-        <div class="form-group" id="epPasswordWrap" style="display:none">
-          <label class="form-label"><i class="fas fa-lock" style="color:var(--primary-light)"></i> كلمة المرور الحالية <small style="color:var(--text-muted);font-weight:500">(مطلوبة لتأكيد تغيير البريد)</small></label>
-          <div class="input-with-icon">
-            <input type="password" class="form-input" id="epCurrentPassword" placeholder="كلمة المرور الحالية">
-            <i class="fas fa-eye input-icon" style="cursor:pointer;pointer-events:all" onclick="togglePassVis('epCurrentPassword',this)"></i>
-          </div>
-        </div>
-        <div class="form-group">
           <label class="form-label"><i class="fas fa-map-marker-alt" style="color:var(--primary-light)"></i> وصف الموقع اليدوي <small style="color:var(--text-muted);font-weight:500">(اختياري)</small></label>
           <textarea class="form-textarea" id="epLocationText" placeholder="مثال: عمّان، الدوار السابع، مقابل...">${escHtml(currentUser.profileLocationText||'')}</textarea>
         </div>
@@ -1850,20 +1835,11 @@ function openProfileMapPicker(context) { return openMapPicker(context || 'ep'); 
 function closeProfileMapPicker() { closeMapPicker(); }
 function confirmProfileMapPick() { confirmMapPick(); }
 
-function toggleEpPasswordField() {
-  const newEmail = document.getElementById('epEmail').value.trim();
-  const wrap = document.getElementById('epPasswordWrap');
-  if (!wrap) return;
-  wrap.style.display = (currentUser.email && newEmail && newEmail !== currentUser.email) ? 'block' : 'none';
-}
-
 async function saveProfile() {
   const name   = document.getElementById('epName').value.trim();
   const clinic = document.getElementById('epClinic').value.trim();
   const phone  = document.getElementById('epPhone').value.trim();
   const altPhone = (document.getElementById('epAltPhone')?.value || '').trim();
-  const newEmail = document.getElementById('epEmail').value.trim();
-  const currentPassword = document.getElementById('epCurrentPassword')?.value || '';
   const locationText = document.getElementById('epLocationText').value.trim();
   const locationLat  = document.getElementById('epLocationLat').value || null;
   const locationLng  = document.getElementById('epLocationLng').value || null;
@@ -1889,26 +1865,8 @@ async function saveProfile() {
     }
   }
 
+  // البريد الإلكتروني لا يُغيَّر من جهة العميل إطلاقاً (الطلبات والذمم مرتبطة به)؛ التغيير من الأدمن فقط
   const oldEmail = currentUser.email;
-  const emailChanged = newEmail && newEmail !== oldEmail;
-
-  // تغيير البريد يتطلب تأكيد هوية حقيقي (كلمة السر الحالية) قبل أي حفظ
-  if (emailChanged) {
-    if (!currentPassword) {
-      showToast('⚠️ أدخل كلمة المرور الحالية لتأكيد تغيير البريد', 'error');
-      return;
-    }
-    try {
-      const fbUser = window._auth.currentUser;
-      const credential = window._fbEmailAuthProvider.credential(oldEmail, currentPassword);
-      await window._fbReauthenticate(fbUser, credential);
-      await window._fbUpdateEmail(fbUser, newEmail);
-      await fbUser.getIdToken(true); // تحديث فوري للتوكن ليطابق البريد الجديد قبل الكتابة على Firestore
-    } catch(e) {
-      showToast('❌ تعذر تغيير البريد: ' + (e.message || 'تحقق من كلمة المرور'), 'error');
-      return;
-    }
-  }
 
   // الحفظ في Firestore أولاً: لا نغيّر الجلسة المحلية ولا نعرض "تم الحفظ" إلا بعد نجاح الكتابة الفعلية.
   // (كان الخطأ يُبتلع فيظهر النجاح ثم تعود البيانات القديمة بعد التحديث لأن الصفحة تُعيد قراءتها من Firestore)
@@ -1922,8 +1880,8 @@ async function saveProfile() {
     return;
   }
   // يجب أن يطابق البريد المُرسل بريد الحساب في Firebase Auth تماماً (تشترطه قواعد Firestore)
-  const authEmail = (window._auth && window._auth.currentUser && window._auth.currentUser.email) || (emailChanged ? newEmail : currentUser.email);
-  const profilePayload = { firstName: name, clinic, phone, email: authEmail,
+  const authEmail = (window._auth && window._auth.currentUser && window._auth.currentUser.email) || currentUser.email;
+  const profilePayload = { firstName: name, clinic, phone,
       profileLocationText: locationText, profileLocationLat: locationLat, profileLocationLng: locationLng,
       updatedAt: new Date().toISOString() };
   const userRef = window._fbDoc2('users', currentUser.uid);
@@ -1943,7 +1901,7 @@ async function saveProfile() {
     } catch (e1) {
       if (e1 && e1.code === 'not-found' && window._fbSetDoc) {
         // لا يوجد مستند للمستخدم بعد: ننشئه بدل أن تضيع بياناته
-        await window._fbSetDoc(userRef, { ...profilePayload, altPhone, role: currentUser.role || 'client' }, { merge: true });
+        await window._fbSetDoc(userRef, { ...profilePayload, altPhone, email: authEmail, role: currentUser.role || 'client' }, { merge: true });
       } else if (e1 && e1.code === 'permission-denied') {
         // إن لم تكن قواعد Firestore محدّثة بعد لتقبل altPhone نحفظ بقية الملف ونُبلغ المستخدم
         await window._fbUpdateDoc(userRef, profilePayload);
@@ -1967,7 +1925,6 @@ async function saveProfile() {
   currentUser.clinic = clinic;
   currentUser.phone  = phone;
   currentUser.altPhone = altPhone;
-  if (emailChanged) currentUser.email = newEmail;
   currentUser.profileLocationText = locationText;
   currentUser.profileLocationLat  = locationLat;
   currentUser.profileLocationLng  = locationLng;
@@ -2065,6 +2022,14 @@ async function confirmDeleteAccount() {
   if (!password) return showErr('يرجى إدخال كلمة المرور لتأكيد هويتك');
   if (!confirmed) return showErr('يرجى تأكيد أنك تفهم أن هذا الإجراء نهائي');
   if (!navigator.onLine) return showErr('📡 لا يوجد اتصال بالإنترنت، تحقق من الشبكة');
+
+  // R21: لا يُحذف حساب عليه ذمم (أو طلبات آجلة غير مسلّمة) — تبقى الفواتير بلا حساب ولا حد ائتمان
+  let _credit = null;
+  try { _credit = (typeof dpLoadMyCredit === 'function') ? await dpLoadMyCredit() : null; } catch (e) { _credit = { error: true }; }
+  if (_credit && _credit.error) return showErr('تعذّر التحقق من رصيد ذممك الآن، حاول مرة أخرى بعد قليل');
+  if (_credit && _credit.enabled && ((_credit.outstanding || 0) > 0 || (_credit.pending || 0) > 0)) {
+    return showErr('لا يمكن حذف الحساب لوجود ذمم أو طلبات آجلة غير مسدّدة. يرجى التواصل مع الإدارة لتسوية الرصيد أولاً.');
+  }
 
   const btn = document.getElementById('delAccConfirmBtn');
   const originalBtnHtml = btn.innerHTML;
@@ -2532,6 +2497,8 @@ async function submitAdminSendOrder() {
     await window._fbSetDoc(window._fbDoc2('orders', orderNum), cleanOrder);
   } catch (e) {
     console.error('❌ Firebase error:', e.code || e.message, e);
+    // فشل حفظ الطلب بعد حجز المخزون: نُرجع الكميات المحجوزة (R13)
+    if (cleanOrder.stockReserved) { try { await releaseOrderStock(cleanOrder.items); } catch (er) { console.warn('releaseOrderStock:', er && er.message); } }
     showToast('❌ تعذّر إرسال الطلبية، تحقق من الاتصال', 'error');
     btn.disabled = false;
     btn.innerHTML = originalHTML;
@@ -2859,7 +2826,7 @@ async function showClientRecord(uid, email) {
             margin-bottom:8px;background:#fafcfe">
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
               <div>
-                <div style="font-weight:800;font-size:13px;color:var(--primary-dark)">#${o.id}</div>
+                <div style="font-weight:800;font-size:13px;color:var(--primary-dark)">#${escHtml(o.id)}</div>
                 <div style="font-size:11px;color:var(--text-muted);margin-top:2px">📅 ${date}</div>
               </div>
               <div style="display:flex;align-items:center;gap:10px">
@@ -2870,7 +2837,7 @@ async function showClientRecord(uid, email) {
               </div>
             </div>
             <div style="margin-top:8px;font-size:12px;color:var(--text-muted)">
-              ${dpDisplayItems(o.items).map(i => `${escHtml(i.icon || '')} ${escHtml(i.ar)}${i.sizesLabel ? ` (${escHtml(i.sizesLabel)})` : ''} ×${i.qty}`).join(' &nbsp;·&nbsp; ')}
+              ${dpDisplayItems(o.items).map(i => `${escHtml(i.icon || '')} ${escHtml(i.ar)}${i.sizesLabel ? ` (${escHtml(i.sizesLabel)})` : ''} ×${dpNum(i.qty)}`).join(' &nbsp;·&nbsp; ')}
             </div>
           </div>`;
         }).join('')
@@ -2888,11 +2855,19 @@ async function showClientRecord(uid, email) {
 // السابقة، حتى تظهر باسمه/هاتفه/عيادته الجديدة بلوحة الإدمن بكل مكان
 async function propagateProfileUpdateToRecords(email, { name, clinic, phone }) {
   try {
-    const [ordersSnap, quotesSnap] = await Promise.all([
-      window._fbGetDocs(window._fbOrdersRef()),
-      window._fbGetDocs(window._fbCollection(window._db, 'quotes'))
-    ]);
+    // R23: استعلامات مُفلترة بدل قراءة كل الطلبات/العروض
     const uPhone = normalizePhone(phone);
+    const _q = (col) => {
+      const base = col === 'orders' ? window._fbOrdersRef() : window._fbCollection(window._db, col);
+      const qs = [window._fbGetDocs(window._fbQuery(base, window._fbWhere('clientEmail', '==', email)))];
+      if (uPhone) qs.push(window._fbGetDocs(window._fbQuery(base, window._fbWhere('clientEmail', '==', 'guest'), window._fbWhere('phone', '==', phone))).catch(() => ({ docs: [] }))); // قد تمنعها القواعد لغير الأدمن: لا تُسقط التحديث الأساسي
+      return Promise.all(qs).then(arr => {
+        const seen = new Set(), docs = [];
+        arr.forEach(s => s.docs.forEach(d => { if (!seen.has(d.id)) { seen.add(d.id); docs.push(d); } }));
+        return { docs };
+      });
+    };
+    const [ordersSnap, quotesSnap] = await Promise.all([_q('orders'), _q('quotes')]);
     // نشمل كمان الطلبات/العروض القديمة اللي تمت وهو زائر (clientEmail:'guest')
     // بنفس رقم الهاتف — نفس منطق دمج طلبات الزائر اللي بنيناه سابقاً
     const myOrders = ordersSnap.docs.filter(d => {

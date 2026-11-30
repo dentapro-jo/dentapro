@@ -202,7 +202,7 @@ function addQuoteItemRow() {
   const select = document.getElementById('quoteAddProductSelect');
   const productId = parseInt(select.value);
   const qtyVal = document.getElementById('quoteAddProductQty').value;
-  const qty = qtyVal ? parseInt(qtyVal) : null;
+  const qty = (qtyVal && parseInt(qtyVal) > 0) ? parseInt(qtyVal) : null; // R12: لا كمية صفر/سالبة
   const typedText = document.getElementById('quoteProductSearch').value.trim();
 
   if (productId) {
@@ -276,7 +276,7 @@ function renderQuoteItemsList() {
 }
 
 function updateQuoteItemQtyByIdx(idx, newQty) {
-  if (currentQuoteItems[idx]) currentQuoteItems[idx].qty = newQty ? parseInt(newQty) : null;
+  if (currentQuoteItems[idx]) currentQuoteItems[idx].qty = (newQty && parseInt(newQty) > 0) ? parseInt(newQty) : null;
 }
 function removeQuoteItemRowByIdx(idx) {
   currentQuoteItems.splice(idx, 1);
@@ -361,7 +361,7 @@ function addQOItemRow() {
   const select = document.getElementById('qoAddProductSelect');
   const productId = parseInt(select.value);
   const qtyVal = document.getElementById('qoAddProductQty').value;
-  const qty = qtyVal ? parseInt(qtyVal) : 1;
+  const qty = Math.max(1, parseInt(qtyVal) || 1); // R12
   const typedText = document.getElementById('qoProductSearch').value.trim();
 
   if (productId) {
@@ -452,7 +452,7 @@ function renderQOItemsList() {
 function updateQOItemQtyByIdx(idx, newQty) {
   const item = currentQuickOrderItems[idx];
   if (item) {
-    item.qty = parseInt(newQty) || 1;
+    item.qty = Math.max(1, parseInt(newQty) || 1); // R12
     if (!item.isCustom && item.productId) {
       const p = products.find(x => x.id === item.productId);
       if (p) item.unitPrice = getEffectiveUnitPrice(p, item.qty);
@@ -700,7 +700,14 @@ function submitQOLocation(event) {
   finalizeQuickOrderSend();
 }
 
+// حماية من الضغط المزدوج (R14): طلب واحد فقط يُعالَج في الوقت نفسه
+var _dpQoSending = false;
 async function finalizeQuickOrderSend() {
+  if (_dpQoSending) return;
+  _dpQoSending = true;
+  try { await _finalizeQuickOrderSendInner(); } finally { _dpQoSending = false; }
+}
+async function _finalizeQuickOrderSendInner() {
   const items = window._qoItems || [];
   const hasCustomItem = window._qoHasCustom;
   const clientSession = getActiveClientSession();
@@ -790,7 +797,16 @@ async function finalizeQuickOrderSend() {
           try { orderAlreadyExists = (await window._fbGetDoc(window._fbDoc2('orders', orderNum))).exists(); } catch (e) {}
         }
         if (!orderAlreadyExists) {
-          await window._fbSetDoc(window._fbDoc2('orders', orderNum), order);
+          try {
+            await window._fbSetDoc(window._fbDoc2('orders', orderNum), order);
+          } catch (setErr) {
+            // فشل حفظ الطلب بعد حجز المخزون: نُرجع الكميات المحجوزة (R13)
+            if (order.stockReserved) { try { await releaseOrderStock(order.items); } catch (er) { console.warn('releaseOrderStock:', er && er.message); } }
+            throw setErr;
+          }
+        } else if (order.stockReserved) {
+          // الطلب موجود من محاولة سابقة وقد حجز مخزونه: نُرجع الحجز المكرر الذي أُجري الآن (R13)
+          try { await releaseOrderStock(order.items); } catch (er) { console.warn('releaseOrderStock:', er && er.message); }
         }
         if (!guestClient) rememberGuestOrder(order);
       }
@@ -851,8 +867,14 @@ async function finalizeQuickOrderSend() {
     window._qoQuoteDeliveryFee = null; window._qoQuoteDeliveryDetermined = false;
   }
 }
+var _dpQuoteSending = false;
 async function submitQuoteRequest(event) {
   if (event) { event.preventDefault(); event.stopPropagation(); }
+  if (_dpQuoteSending) return;
+  _dpQuoteSending = true;
+  try { await _submitQuoteRequestInner(); } finally { _dpQuoteSending = false; }
+}
+async function _submitQuoteRequestInner() {
   const showErr = msg => {
     document.getElementById('quoteFormError').dataset.phoneTaken = '';
     document.getElementById('quoteFormErrorMsg').textContent = msg;
