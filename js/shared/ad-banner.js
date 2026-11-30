@@ -338,6 +338,8 @@ function showAdBannerSlide(direction = 1) {
   _adBannerTransitionTimer = setTimeout(() => {
     _adBannerTransitionTimer = null;
 
+    // شريحة النص: الشريط كله بلون خلفية المتجر وبلا حدود (الصنف يُزال عند أي نوع شريحة آخر)
+    try { const _sec = document.getElementById('adBannerSection'); if (_sec) _sec.classList.toggle('dp-banner-text', current.kind === 'text'); } catch (e) {}
     if (current.kind === 'bundle') {
       renderBannerBundleSlide(inner, current);
     } else if (current.kind === 'text') {
@@ -391,17 +393,16 @@ function renderBannerTextSlide(slide, current) {
 
   if (imgUrl) {
     slide.innerHTML = `
-      <div style="width:42%;flex-shrink:0;overflow:hidden;background:#fff;display:flex;align-items:center;justify-content:center;padding:12px">
+      <div style="width:42%;flex-shrink:0;overflow:hidden;background:transparent;display:flex;align-items:center;justify-content:center;padding:12px">
         <img src="${imgUrl}" alt="announcement" loading="lazy" style="width:100%;height:100%;object-fit:contain">
       </div>
-      <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:0 26px;background:#fff;min-width:0">
-        <p style="font-size:19px;font-weight:800;color:var(--primary-dark);line-height:1.5;margin:0">${escHtml(text)}</p>
+      <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:0 12px;background:transparent;min-width:0">
+        <p style="font-size:19px;font-weight:800;color:var(--primary-dark);line-height:1.5;margin:0;width:100%;text-align:center">${escHtml(text)}</p>
       </div>`;
   } else {
     slide.innerHTML = `
-      <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:0 32px;
-        background:linear-gradient(135deg,var(--primary),var(--primary-light))">
-        <p style="font-size:22px;font-weight:800;color:#fff;line-height:1.5;margin:0;text-align:center">
+      <div style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;padding:0 12px;background:transparent">
+        <p style="font-size:22px;font-weight:800;color:var(--primary-dark);line-height:1.5;margin:0;width:100%;text-align:center">
           <i class="fas fa-bullhorn" style="margin-left:8px;opacity:0.85"></i>${escHtml(text)}
         </p>
       </div>`;
