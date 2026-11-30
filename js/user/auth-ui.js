@@ -30,7 +30,7 @@ async function dpPhoneIndexOwner(phone) {
   try {
     if (!(window._fbGetDoc && window._fbDoc2)) return { taken: false, key, error: true };
     const snap = await window._fbGetDoc(window._fbDoc2('phone_index', key));
-    if (snap.exists()) return { taken: true, uid: (snap.data() || {}).uid || null, key };
+    if (snap.exists()) return { taken: true, uid: (snap.data() || {}).uid || null, email: (snap.data() || {}).email || null, key };
     return { taken: false, key };
   } catch (e) {
     console.warn('phone_index read failed:', e && (e.code || e.message));
@@ -38,15 +38,22 @@ async function dpPhoneIndexOwner(phone) {
   }
 }
 // حجز الرقم لحساب: { ok:true } أو { taken:true } أو { error:true }
-async function dpReservePhone(phone, uid) {
+// authEmail (اختياري): بريد الدخول الداخلي للحسابات المسجّلة بالهاتف (<رقم>@dentapro.local)؛ يُخزَّن مع الرقم ليجد الدخول
+// بالهاتف الحساب بعد تغيير الرقم من الملف الشخصي (بريد الحساب في Firebase Auth لا يتغير).
+async function dpReservePhone(phone, uid, authEmail) {
   const key = normalizeClientPhone(phone);
   if (!key || key.length < 7 || !uid) return { ok: true, skipped: true };
+  const withEmail = !!(authEmail && /@dentapro\.local$/i.test(authEmail));
   try {
-    await window._fbSetDoc(window._fbDoc2('phone_index', key), { uid });
-    return { ok: true, key };
+    await window._fbSetDoc(window._fbDoc2('phone_index', key), withEmail ? { uid, email: authEmail } : { uid });
+    return { ok: true, key, withEmail };
   } catch (e) {
     const cur = await dpPhoneIndexOwner(phone);
     if (cur.taken) return cur.uid === uid ? { ok: true, key } : { taken: true, key };
+    if (withEmail) {
+      // القواعد القديمة لا تقبل حقل email: نحجز بالرقم فقط ونكمل (الدخول بالرقم الجديد يحتاج نشر القواعد المحدّثة)
+      try { await window._fbSetDoc(window._fbDoc2('phone_index', key), { uid }); return { ok: true, key, withEmail: false }; } catch (e2) {}
+    }
     console.warn('phone_index reserve failed:', e && (e.code || e.message));
     return { error: true, key };
   }
@@ -371,10 +378,26 @@ async function doLogin() {
       }
       signInEmail = `${norm}@dentapro.local`;
       phoneLogin = true;
+      // بعد تغيير الرقم من الملف الشخصي يحمل فهرس الرقم الجديد بريد دخول الحساب الأصلي
+      try {
+        const idx = await dpPhoneIndexOwner(id);
+        if (idx.taken && idx.email && /^[0-9]{7,15}@dentapro\.local$/i.test(idx.email)) signInEmail = idx.email;
+      } catch (e) {}
     }
     const cred = await window._fbSignIn(window._auth, signInEmail, pass);
     const fbUser = cred.user;
     const resolved = await resolveUserRole(fbUser);
+    // الرقم القديم بعد التغيير: بريد الدخول الداخلي ما زال صالحاً تقنياً، فنرفض الدخول إن لم يعد الرقم المُدخل رقم الحساب الحالي
+    if (phoneLogin && resolved && resolved.phone) {
+      const enteredKey = normalizeClientPhone(id);
+      if (normalizeClientPhone(resolved.phone) !== enteredKey) {
+        const own = await dpPhoneIndexOwner(id);
+        if (!(own.taken && own.uid === fbUser.uid)) {
+          try { await window._fbSignOut(window._auth); } catch (e) {}
+          const err = new Error('phone changed'); err.code = 'auth/invalid-credential'; throw err;
+        }
+      }
+    }
     loginSuccess({ ...resolved, email: fbUser.email, uid: fbUser.uid });
   } catch(e) {
     console.error('Login error:', e.code || e.message);
