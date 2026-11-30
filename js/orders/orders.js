@@ -548,7 +548,13 @@ async function _renderAdminOrdersInner() {
       return;
     }
 
-    body.innerHTML = orders.map(order => {
+    // تنبيه للأدمن: طلبات مسلَّمة بانتظار منح نقاط المكافأة (سلّمها المدير الفرعي أو تعذّر المنح التلقائي)
+    const _pendingEarnCount = (typeof isAdmin === 'function' && isAdmin())
+      ? orders.filter(o => o.status === 'delivered' && !o.earnPointsAwarded && o.clientUid).length : 0;
+    const _pendingEarnBanner = _pendingEarnCount > 0
+      ? `<div style="background:#fffbeb;border:1.5px solid #f59e0b;border-radius:12px;padding:10px 14px;margin:0 0 12px;font-weight:800;color:#92400e;font-size:13px;display:flex;align-items:center;gap:8px"><i class="fas fa-trophy"></i> ${_pendingEarnCount} طلب مسلَّم بانتظار منح نقاط المكافأة — اضغط «منح نقاط الطلب» في كل طلب</div>` : '';
+
+    body.innerHTML = _pendingEarnBanner + orders.map(order => {
       const date = new Date(order.createdAt).toLocaleDateString('ar-SA-u-ca-gregory',
         { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
       const itemsSummary = order.items.slice(0,2)
@@ -692,6 +698,14 @@ async function updateOrderStatus(docId, orderId, newStatus) {
         return;
       }
     }
+    // إلغاء طلب خُصمت نقاطه أو مُنحت عليه نقاط مكافأة: الاسترجاع يكتب رصيد النقاط (للأدمن فقط حسب القواعد)،
+    // فنمنع المدير الفرعي من الإلغاء بدل أن تتغير الحالة دون إعادة النقاط.
+    const _needsPointsRevert = newStatus === 'cancelled' && !!order.clientUid && (order.pointsDeducted === true || order.earnPointsAwarded === true);
+    if (_needsPointsRevert && !(typeof isAdmin === 'function' && isAdmin())) {
+      showToast('⚠️ هذا الطلب سُلّم وتأثّرت نقاط العميل؛ إلغاؤه من صلاحية مدير النظام فقط', 'error');
+      if (typeof renderAdminOrders === 'function') renderAdminOrders();
+      return;
+    }
     await window._fbUpdateDoc(window._fbDoc(docId), { status: newStatus });
 
     if (order.clientEmail && order.clientEmail !== 'guest') {
@@ -779,6 +793,43 @@ async function updateOrderStatus(docId, orderId, newStatus) {
       await window._fbUpdateDoc(window._fbDoc(docId), { earnPointsAwarded: true });
     }
 
+    // استرجاع النقاط تلقائياً عند الإلغاء (ذرّي مع علم الطلب فلا يتكرر)
+    if (_needsPointsRevert) {
+      try {
+        const oid = order.id || orderId;
+        if (order.pointsDeducted === true && (order.totalPoints || 0) > 0) {
+          const b = await saveClientPoints(order.clientUid, order.clientEmail, order.totalPoints, {
+            type: 'add', amount: order.totalPoints, reason: `استرجاع نقاط — إلغاء الطلب #${oid}`, date: new Date().toISOString()
+          }, { ref: window._fbDoc(docId), flag: 'pointsDeducted', expect: true });
+          if (typeof b === 'number') showToast(`↩️ أُعيد ${order.totalPoints} نقطة للعميل — رصيده الآن ${b} نقطة`, 'success');
+        } else if (order.pointsDeducted === true) {
+          await window._fbUpdateDoc(window._fbDoc(docId), { pointsDeducted: false });
+        }
+        if (order.earnPointsAwarded === true) {
+          // قيمة المكافأة الممنوحة فعلاً تُقرأ من سجل النقاط (النسبة قد تكون تغيّرت منذ المنح)
+          let earned = 0;
+          try {
+            const pSnap = await window._fbGetDoc(window._fbDoc2('points', order.clientUid));
+            const logs = pSnap.exists() ? (pSnap.data().logs || []) : [];
+            const hit = logs.find(l => l && l.type === 'earn' && String(l.reason || '').endsWith('#' + oid));
+            earned = hit ? (Number(hit.amount) || 0) : 0;
+          } catch (e) {}
+          if (earned > 0) {
+            const b2 = await saveClientPoints(order.clientUid, order.clientEmail, -earned, {
+              type: 'deduct', amount: earned, reason: `سحب نقاط مكافأة — إلغاء الطلب #${oid}`, date: new Date().toISOString()
+            }, { ref: window._fbDoc(docId), flag: 'earnPointsAwarded', expect: true, clamp: true });
+            if (typeof b2 === 'number') showToast(`↩️ سُحبت ${earned} نقطة مكافأة — رصيد العميل الآن ${b2} نقطة`, 'success');
+          } else {
+            await window._fbUpdateDoc(window._fbDoc(docId), { earnPointsAwarded: false });
+          }
+        }
+        if (document.getElementById('adminPointsList') && typeof renderAdminPoints === 'function') renderAdminPoints();
+      } catch (pe) {
+        console.error('points revert failed', pe);
+        showToast('⚠️ أُلغي الطلب لكن تعذّر استرجاع النقاط تلقائياً: ' + (pe.message || '') + ' — أعدها يدوياً من إدارة النقاط', 'error');
+      }
+    }
+
     if (newStatus === 'cancelled' && order && (order.stockReserved || order.stockDeducted) && !order.stockReleased) {
       await ensureAllProductsLoaded();
       await releaseOrderStock(order.items);
@@ -830,7 +881,31 @@ async function dpAwardPendingEarnPoints(docId) {
 // =====================
 // طباعة الفاتورة
 // =====================
-function printOrderInvoice(orderId) {
+// ملخص ذمم العميل لطلب آجل: { prev: الذمم السابقة، current: الفاتورة الحالية، total: المجموع الكلي }
+// لعملاء الذمم المفعّلة وطلبات الدفع بالذمم فقط؛ يرجع null في غير ذلك أو عند أي فشل (فلا يتعطل الإرسال/الطباعة).
+async function dpOrderCreditSummary(order) {
+  try {
+    if (!order || order.payMethod !== 'credit' || order.status === 'cancelled') return null;
+    if (!order.clientUid || !order.clientEmail || order.clientEmail === 'guest') return null;
+    const uSnap = await window._fbGetDoc(window._fbDoc2('users', order.clientUid));
+    if (!uSnap.exists() || uSnap.data().creditEnabled !== true) return null;
+    const oq = window._fbQuery(window._fbOrdersRef(), window._fbWhere('clientEmail', '==', order.clientEmail), window._fbWhere('payMethod', '==', 'credit'));
+    const pq = window._fbQuery(window._fbCollection(window._db, 'credit_payments'), window._fbWhere('clientUid', '==', order.clientUid));
+    const [os, ps] = await Promise.all([window._fbGetDocs(oq), window._fbGetDocs(pq)]);
+    const calc = dpCreditCompute(os.docs.map(d => d.data()), ps.docs.map(d => d.data()));
+    const inv = calc.invoices.find(i => i.id === order.id);
+    const counted = inv && !inv.pendingDelivery ? inv.remaining : 0;      // المحسوب أصلاً في المتبقي (لا يُعدّ مرتين)
+    const current = inv ? (inv.pendingDelivery ? inv.total : inv.remaining) : dpRound2(order.total);
+    const prev = Math.max(0, dpRound2(calc.outstanding - counted));
+    return { prev, current: dpRound2(current), total: dpRound2(prev + current) };
+  } catch (e) { console.warn('dpOrderCreditSummary:', e && (e.code || e.message)); return null; }
+}
+function dpCreditSummaryText(cs) {
+  if (!cs) return '';
+  return `\n\n📒 الذمم السابقة: ${fmtPrice(cs.prev)} د.أ\n🧾 الفاتورة الحالية: ${fmtPrice(cs.current)} د.أ\n💰 *المجموع الكلي للذمم: ${fmtPrice(cs.total)} د.أ*`;
+}
+
+async function printOrderInvoice(orderId) {
   const orders = window._cachedOrders || [];
   const order = orders.find(o => o.id === orderId);
   if (!order) { showToast('❌ لم يتم العثور على الطلب', 'error'); return; }
@@ -854,7 +929,9 @@ function printOrderInvoice(orderId) {
     </tr>`;
   }).join('');
 
-  const win = window.open('', '_blank');
+  const win = window.open('', '_blank'); // نفتح النافذة فوراً (قبل أي انتظار) كي لا يحجبها المتصفح
+  if (!win) { showToast('⚠️ فعّل النوافذ المنبثقة للطباعة', 'error'); return; }
+  const _cs = await dpOrderCreditSummary(order);
   win.document.write(`
     <!DOCTYPE html>
     <html lang="ar" dir="rtl"><head><meta charset="UTF-8">
@@ -898,6 +975,11 @@ function printOrderInvoice(orderId) {
         الإجمالي الكلي: ${formatOrderTotal(order)}
         ${order.payMethod==='points' ? ' (دفع بالنقاط)' : ''}
       </div>`}
+      ${_cs ? `<div style="margin-top:18px;border:1.5px solid #a78bfa;background:#f5f3ff;border-radius:10px;padding:12px 16px;font-size:14px">
+        <div style="display:flex;justify-content:space-between"><span>الذمم السابقة</span><span>${fmtPrice(_cs.prev)} د.أ</span></div>
+        <div style="display:flex;justify-content:space-between;margin-top:4px"><span>الفاتورة الحالية</span><span>${fmtPrice(_cs.current)} د.أ</span></div>
+        <div style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px dashed #a78bfa;font-weight:900;font-size:16px;color:#6d28d9"><span>المجموع الكلي للذمم</span><span>${fmtPrice(_cs.total)} د.أ</span></div>
+      </div>` : ''}
       <script>window.print();<\/script>
     </body></html>
   `);
@@ -1507,16 +1589,19 @@ function buildOrderWhatsAppText(order) {
     `طلبك رقم *#${order.id}*\nالحالة: *${s.label}* ${statusIcon}${typeLine}\n\n` +
     `*المواد:*\n${itemsTxt}\n\n` +
     `━━━━━━━━━━\n${calcLines.length ? calcLines.join('\n') + '\n\n' : ''}${totalLine}\n\n` +
-    `شكراً لثقتك بـ DentaPro Jo 💙`;
+    `شكراً لثقتك بـ DentaPro Jo 💙` + dpCreditSummaryText(order._creditSummary);
 }
 
-function sendWhatsAppAdmin(orderId) {
+async function sendWhatsAppAdmin(orderId) {
   const orders = window._cachedOrders || [];
   const order = orders.find(o => o.id === orderId);
   if (!order) return;
-  const msg = encodeURIComponent(buildOrderWhatsAppText(order));
   const clean = formatPhoneForWhatsApp(order.phone);
-  window.open(`https://wa.me/${clean}?text=${msg}`, '_blank');
+  const w = window.open('', '_blank'); // فتح فوري ثم توجيه بعد جلب الذمم (حتى لا تُحجب النافذة)
+  order._creditSummary = await dpOrderCreditSummary(order);
+  const msg = encodeURIComponent(buildOrderWhatsAppText(order));
+  const url = `https://wa.me/${clean}?text=${msg}`;
+  if (w) w.location.href = url; else window.open(url, '_blank');
 }
 // =====================
 // التواصل مع التوصيل (إرسال بيانات الطلب لمندوب التوصيل عبر واتساب)
@@ -1758,6 +1843,10 @@ function openEditProfile() {
           </div>
         </div>
         <div class="form-group">
+          <label class="form-label">البريد الإلكتروني <small style="color:var(--text-muted);font-weight:500">(لا يمكن تعديله)</small></label>
+          <input type="email" class="form-input" id="epEmail" value="${escHtml(/@dentapro\.local$/i.test(currentUser.email||'') ? '' : (currentUser.email||''))}" placeholder="${/@dentapro\.local$/i.test(currentUser.email||'') ? 'حسابك مسجّل برقم الهاتف' : ''}" disabled readonly style="background:#f1f5f9;color:#64748b;cursor:not-allowed">
+        </div>
+        <div class="form-group">
           <label class="form-label">رقم الهاتف</label>
           <input type="tel" class="form-input" id="epPhone" value="${escHtml(currentUser.phone||'')}" placeholder="07xxxxxxxx">
         </div>
@@ -1859,6 +1948,10 @@ async function saveProfile() {
   const _phoneChanged = !!_newPhoneKey && _newPhoneKey !== _oldPhoneKey;
   if (_phoneChanged && typeof dpPhoneIndexOwner === 'function') {
     const _owner = await dpPhoneIndexOwner(phone);
+    if (_owner.error) {
+      showToast('⚠️ تعذّر التحقق من الرقم حالياً، حاول مرة أخرى بعد قليل', 'error');
+      return;
+    }
     if (_owner.taken && _owner.uid !== currentUser.uid) {
       showToast('⚠️ ' + DP_PHONE_TAKEN_MSG, 'error');
       return;
@@ -1888,7 +1981,7 @@ async function saveProfile() {
   let altSaved = true;
   let _phoneReservedNow = false;
   if (_phoneChanged && typeof dpReservePhone === 'function') {
-    const _res = await dpReservePhone(phone, currentUser.uid);
+    const _res = await dpReservePhone(phone, currentUser.uid, authEmail);
     if (_res.taken) {
       showToast('⚠️ ' + DP_PHONE_TAKEN_MSG, 'error');
       return;
