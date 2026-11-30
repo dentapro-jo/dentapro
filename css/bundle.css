@@ -2935,3 +2935,20 @@ body.dark-mode .dp-size-pill{background:#1f3a4d; color:#9cd3f0}
   background:transparent !important;
 }
 body.dark-mode #adBannerSection.dp-banner-text{background:transparent !important}
+
+/* ===== نص الهيرو الذي يحدده الأدمن («الموقع قيد الإنشاء»…): بلون خلفية المتجر، بلا حدود، بعرض كامل ===== */
+#heroSection.hero,
+body.dark-mode #heroSection.hero{
+  background:transparent !important;
+  border:0 !important;
+  border-radius:0 !important;
+  box-shadow:none !important;
+  width:100% !important;
+  margin-left:0 !important;
+  margin-right:0 !important;
+  padding:12px 10px !important;
+}
+#heroSection.hero::before,
+#heroSection.hero::after{display:none !important}
+#heroSection .hero-inner{max-width:none !important; width:100%; gap:0}
+#heroSection .hero-content{width:100%; max-width:none}
