@@ -1207,16 +1207,21 @@ async function saveClientPoints(uid, email, delta, logTemplate, orderGuard) {
       const snap = await tx.get(ref);
       if (orderGuard && orderGuard.ref) {
         const oSnap = await tx.get(orderGuard.ref);
-        if (oSnap.exists() && oSnap.data()[orderGuard.flag] === true) return undefined; // نُفِّذت سابقاً
+        const _done = oSnap.exists() && oSnap.data()[orderGuard.flag] === true;
+        // expect:true = عملية عكسية (استرجاع عند الإلغاء): تُنفَّذ فقط إن كان العلم مضبوطاً، ثم يُصفَّر ليعمل الطلب إن أُعيد فتحه
+        if (orderGuard.expect === true ? !_done : _done) return undefined; // نُفِّذت سابقاً / لا يوجد ما يُعكَس
       }
       const current = snap.exists() ? (snap.data().balance || 0) : 0;
       const logs = snap.exists() ? (snap.data().logs || []) : [];
-      const next = current + delta;
+      let d = delta;
+      if (orderGuard && orderGuard.clamp && current + d < 0) d = -current; // سحب نقاط مكافأة مُنحت سابقاً: لا يتجاوز الرصيد الحالي
+      const next = current + d;
       if (next < 0) throw new Error('الرصيد غير كافٍ لإتمام هذه العملية');
       const log = { ...logTemplate, balance: next };
+      if (orderGuard && orderGuard.clamp) log.amount = Math.abs(d);
       logs.unshift(log);
       tx.set(ref, { email, uid, balance: next, logs });
-      if (orderGuard && orderGuard.ref) tx.update(orderGuard.ref, { [orderGuard.flag]: true });
+      if (orderGuard && orderGuard.ref) tx.update(orderGuard.ref, { [orderGuard.flag]: orderGuard.expect === true ? false : true });
       return next;
     });
     if (finalBalance === undefined) { console.warn('saveClientPoints: العملية نُفِّذت سابقاً لهذا الطلب، لم يتغير الرصيد'); return undefined; }
