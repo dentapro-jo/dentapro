@@ -804,6 +804,8 @@ function armHomeGuard() {
   // وأنت بجذر الصفحة الرئيسية، فتمنع خروج التطبيق فوراً وتفسح المجال لعرض التنبيه
   if (_homeGuardArmed) return;
   _homeGuardArmed = true;
+  // حارسان متتاليان: الأول يلتقط ضغطة «اصعد لأعلى الصفحة»، والثاني يؤدي إلى تحذير الخروج ثم الخروج
+  history.pushState({ page: 'home', guard: true }, '', window.location.href);
   history.pushState({ page: 'home', guard: true }, '', window.location.href);
 }
 
@@ -885,6 +887,13 @@ window.addEventListener('popstate', (e) => {
     return;
   }
 
+  // حالة حارسة على الرئيسية (لا نوافذ ولا صفحات داخلية): أول رجوع = أعلى الصفحة إن كنت أسفلها، وإلا ننزل لحالة الجذر ليظهر تحذير الخروج
+  if (e.state && e.state.guard && e.state.page === 'home' && pageHistory.length <= 1) {
+    if (window.scrollY > 80) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+    history.back();
+    return;
+  }
+
   if (e.state && e.state.page) {
     // إبقاء سجل الصفحات الداخلي متزامناً مع السجل الفعلي عند استخدام زر الرجوع الفيزيائي
     if (pageHistory.length > 1) pageHistory.pop();
@@ -920,8 +929,10 @@ function showPage(page) {
   }
 
   // احفظ موضع التمرير الحالي للصفحة يلي عم نغادرها، لإعادته لاحقاً لو رجعنالها
+  // عند الرجوع يكون pageHistory قد قُصَّ مسبقاً فيشير «leavingPage» إلى الصفحة التي نعود إليها لا التي نغادرها،
+  // فكان يُكتب موضع تمرير صفحة المنتج (0) فوق موضع الرئيسية المحفوظ ويرجع المستخدم لأعلى الصفحة.
   const leavingPage = pageHistory[pageHistory.length - 1];
-  if (leavingPage) pageScrollPositions[leavingPage] = window.scrollY;
+  if (leavingPage && !isBackNavigation) pageScrollPositions[leavingPage] = window.scrollY;
 
   document.querySelectorAll('.page-section').forEach(s => { s.classList.remove('active'); s.style.display = ''; });
   
