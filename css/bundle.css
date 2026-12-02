@@ -2970,3 +2970,6 @@ body.dark-mode #heroSection.hero{
 .dp-mat-result:hover,.dp-mat-result:focus{background:#e8f3fb; outline:none}
 .dp-mat-more{padding:9px 12px; font-size:12px; color:var(--text-muted); text-align:center}
 body.dark-mode .dp-mat-result:hover,body.dark-mode .dp-mat-result:focus{background:#1f3a4d}
+
+/* [DP-R69] حجز مساحة الشريط العلوي المتحرك من أول رسم (منع CLS): يُرفع الـ class من navigation.js عند الحسم */
+html.dp-ticker-reserve #tickerSpacer{height:38px !important}
