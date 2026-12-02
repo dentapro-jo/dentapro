@@ -3794,7 +3794,7 @@ function openBundleDetail(id) {
 
   document.getElementById('productDetailContent').innerHTML = `
     <div class="product-detail-grid">
-      <div class="product-img-wrap product-detail-img">
+      <div class="product-img-wrap product-detail-img" id="pdImageWrap">
         <div class="product-badge" style="background:linear-gradient(135deg,#f59e0b,#d97706)">🎁 ${t('باقة','Bundle')}</div>
         ${b.image ? `<img src="${escHtml(cldOptimize(b.image,600))}" alt="${escHtml(b.name_ar)}" loading="lazy">` : `<span class="emoji-fallback">${escHtml(b.icon||'🎁')}</span>`}
       </div>
@@ -4501,6 +4501,12 @@ function openProductDetail(id, _isRefresh) {
                    display:flex;align-items:center;gap:6px">
             <i class="fas fa-link"></i> ${t('نسخ الرابط','Copy Link')}
           </button>
+          ${isStaff() ? `<button onclick="openEditProduct(${p.id})"
+            style="padding:6px 14px;border-radius:50px;background:#0a5c8a;color:#fff;
+                   border:1.5px solid #0a5c8a;font-family:inherit;font-size:12px;font-weight:700;cursor:pointer;
+                   display:flex;align-items:center;gap:6px">
+            <i class="fas fa-edit"></i> ${t('تعديل المنتج','Edit Product')}
+          </button>` : ''}
         </div>
         ${getEffectivePoints(p) ? `
         <div style="display:flex;align-items:center;gap:6px;margin-bottom:14px;
