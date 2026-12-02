@@ -537,6 +537,7 @@ async function _renderAdminOrdersInner() {
     const pending = orders.filter(o => !['delivered','cancelled'].includes(o.status)).length;
     const ordersBadge = document.getElementById('adminOrdersBadge');
     if (ordersBadge) ordersBadge.textContent = pending > 0 ? pending : '';
+    if (typeof window.dpSetStaffNavBadge === 'function') window.dpSetStaffNavBadge('orders', pending);
 
     if (!orders.length) {
       body.innerHTML = `
@@ -1130,6 +1131,7 @@ async function renderAdminQuotes() {
   const pendingCount = computeQuotesBadgeCount(quotes);
   const badge = document.getElementById('adminQuotesBadge');
   if (badge) badge.textContent = pendingCount > 0 ? pendingCount : '';
+  if (typeof window.dpSetStaffNavBadge === 'function') window.dpSetStaffNavBadge('quotes', pendingCount);
 
   let ordersForLink = window._cachedOrders;
   if (!ordersForLink) {
