@@ -359,6 +359,7 @@ window._fbGetDocFromServer = _getDocFromServer;
           const pending = snap.docs.filter(d => !['delivered','cancelled'].includes(d.data().status)).length;
           const badge = document.getElementById('adminOrdersBadge');
           if (badge) badge.textContent = pending > 0 ? pending : '';
+          if (isStaffUser && typeof window.dpSetStaffNavBadge === 'function') window.dpSetStaffNavBadge('orders', pending);
 
           clearTimeout(_ordersSnapDebounce);
           _ordersSnapDebounce = setTimeout(() => {
