@@ -389,6 +389,7 @@ async function initOffersTicker() {
     ticker.style.display = 'none';
     const spacer = document.getElementById('tickerSpacer');
     if (spacer) spacer.style.height = '0';
+    try { document.documentElement.classList.remove('dp-ticker-reserve'); localStorage.setItem('dp_noTicker', '1'); } catch (e) {}
     return;
   }
 
@@ -404,6 +405,8 @@ async function initOffersTicker() {
   const updateSpacerHeight = () => {
     const spacer = document.getElementById('tickerSpacer');
     if (spacer) spacer.style.height = ticker.offsetHeight + 'px';
+    // الحجز المسبق (38px = الحد الأدنى لارتفاع الشريط) يُستبدل بالارتفاع الفعلي في نفس اللحظة
+    try { document.documentElement.classList.remove('dp-ticker-reserve'); localStorage.removeItem('dp_noTicker'); } catch (e) {}
   };
   requestAnimationFrame(updateSpacerHeight);
   // إعادة الحساب بعد لحظة إضافية لضمان دقة الارتفاع حتى لو تأخر تخطيط الهيدر (position:sticky)
