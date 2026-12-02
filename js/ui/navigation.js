@@ -1400,3 +1400,48 @@ window.dpOpenNotifLink = dpOpenNotifLink;
   } catch (e) { console.warn('notif deep link:', e && e.message); }
 })();
 
+
+
+// ===== [R66] الشريط السفلي للأدمن/المدير: أزرار الإدارة بدل أزرار العميل =====
+function dpApplyBottomNavMode() {
+  const staff = !!(currentUser && typeof isStaff === 'function' && isStaff());
+  document.querySelectorAll('#bottomNavBar [data-nav="client"]').forEach(el => { el.style.display = staff ? 'none' : 'flex'; });
+  document.querySelectorAll('#bottomNavBar [data-nav="staff"]').forEach(el => { el.style.display = staff ? 'flex' : 'none'; });
+  if (staff) dpSyncStaffNavQuotes();
+}
+window.dpApplyBottomNavMode = dpApplyBottomNavMode;
+
+async function dpStaffNavGo(kind) {
+  if (!(currentUser && isStaff())) return;
+  try {
+    if (typeof window.loadAdminScriptsOnce === 'function') await window.loadAdminScriptsOnce();
+    if (kind === 'clients') { if (typeof openClientsListModal === 'function') openClientsListModal(); }
+    else if (typeof openAdminTabDirect === 'function') openAdminTabDirect(kind);
+  } catch (e) { console.warn('staff nav:', e && e.message); }
+}
+window.dpStaffNavGo = dpStaffNavGo;
+
+function dpSetStaffNavBadge(kind, count) {
+  const el = document.getElementById(kind === 'orders' ? 'staffNavOrdersBadge' : 'staffNavQuotesBadge');
+  if (!el) return;
+  const n = Number(count) || 0;
+  el.textContent = n > 9 ? '9+' : n;
+  el.style.display = n > 0 ? 'flex' : 'none';
+}
+window.dpSetStaffNavBadge = dpSetStaffNavBadge;
+
+let _dpStaffQuotesFetched = false;
+async function dpSyncStaffNavQuotes() {
+  try {
+    if (!(currentUser && isStaff()) || typeof computeQuotesBadgeCount !== 'function') return;
+    let quotes = window._cachedAdminQuotes;
+    if (!quotes && !_dpStaffQuotesFetched && typeof getAllQuotes === 'function') {
+      _dpStaffQuotesFetched = true;
+      quotes = await getAllQuotes();
+      window._cachedAdminQuotes = quotes;
+    }
+    if (quotes) dpSetStaffNavBadge('quotes', computeQuotesBadgeCount(quotes));
+  } catch (e) { console.warn('staff nav quotes:', e && e.message); }
+}
+window.dpSyncStaffNavQuotes = dpSyncStaffNavQuotes;
+document.addEventListener('dp:admin-scripts-ready', () => { dpApplyBottomNavMode(); });
