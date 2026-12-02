@@ -279,6 +279,7 @@ function updateDrawerAuthButton() {
 }
 
 function updateBottomNavAccountButton() {
+  if (typeof window.dpApplyBottomNavMode === 'function') window.dpApplyBottomNavMode();
   const icon = document.getElementById('bottomNavAccountIcon');
   const label = document.getElementById('bottomNavAccountLabel');
   if (!icon || !label) return;
