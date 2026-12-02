@@ -97,6 +97,7 @@ async function refreshAdminMenuBadges() {
       if (!quotes) quotes = await getAllQuotes();
       const pendingQ = computeQuotesBadgeCount(quotes);
       quotesBadge.textContent = pendingQ > 0 ? pendingQ : '';
+      if (typeof window.dpSetStaffNavBadge === 'function') window.dpSetStaffNavBadge('quotes', pendingQ);
     }
   } catch(e) { console.warn('refreshAdminMenuBadges:', e.message); }
 }
