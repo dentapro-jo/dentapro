@@ -3546,7 +3546,7 @@ function bundleCardHTML(b) {
     const p = products.find(x => x.id === it.productId);
     if (!p) return '';
     return p.image
-      ? `<img src="${escHtml(cldOptimize(p.image,60))}" style="width:30px;height:30px;border-radius:7px;object-fit:cover" loading="lazy">`
+      ? `<img src="${escHtml(cldOptimize(p.image,60))}" alt="${escHtml(p.ar || p.en || '')}" style="width:30px;height:30px;border-radius:7px;object-fit:cover" loading="lazy">`
       : `<span style="font-size:20px">${escHtml(p.icon || '')}</span>`;
   }).join('');
   return `
