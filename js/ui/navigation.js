@@ -349,6 +349,10 @@ function triggerConfetti() {
 var _tickerRAF = null;
 var _tickerPaused = false;
 
+// [R71] شاشة البدء تنتظر الشريط العلوي كخطوة أخيرة، لكن بعد اكتمال تحميل العروض فقط (استدعاء مبكر قبلها لا يُحتسب)
+function dpMarkTickerDone() {
+  try { if (window.dpSplash && window._dynReady && window._dynReady.offers) window.dpSplash.mark('ticker'); } catch (e) {}
+}
 async function initOffersTicker() {
   const ticker = document.getElementById('offersTicker');
   const track = document.getElementById('offersTickerTrack');
@@ -390,6 +394,7 @@ async function initOffersTicker() {
     const spacer = document.getElementById('tickerSpacer');
     if (spacer) spacer.style.height = '0';
     try { document.documentElement.classList.remove('dp-ticker-reserve'); localStorage.setItem('dp_noTicker', '1'); } catch (e) {}
+    dpMarkTickerDone();
     return;
   }
 
@@ -413,6 +418,7 @@ async function initOffersTicker() {
   setTimeout(updateSpacerHeight, 150);
 
   requestAnimationFrame(() => runTickerLoop(ticker, track));
+  dpMarkTickerDone();
 }
 
 function runTickerLoop(ticker, track) {
