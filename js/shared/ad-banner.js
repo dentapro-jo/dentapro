@@ -394,7 +394,7 @@ function renderBannerTextSlide(slide, current) {
   if (imgUrl) {
     slide.innerHTML = `
       <div style="width:42%;flex-shrink:0;overflow:hidden;background:transparent;display:flex;align-items:center;justify-content:center;padding:12px">
-        <img src="${imgUrl}" alt="announcement" loading="lazy" style="width:100%;height:100%;object-fit:contain">
+        <img src="${imgUrl}" alt="announcement" decoding="async" fetchpriority="high" style="width:100%;height:100%;object-fit:contain">
       </div>
       <div style="flex:1;display:flex;align-items:center;justify-content:center;padding:0 12px;background:transparent;min-width:0">
         <p style="font-size:19px;font-weight:800;color:var(--primary-dark);line-height:1.5;margin:0;width:100%;text-align:center">${escHtml(text)}</p>
@@ -447,7 +447,7 @@ function renderBannerQtySlide(slide, current) {
   slide.setAttribute('onclick', `openProductDetail(${p.id})`);
   slide.innerHTML = `
     <div style="width:42%;flex-shrink:0;overflow:hidden;background:#fff;display:flex;align-items:center;justify-content:center;padding:12px">
-      ${imgUrl ? `<img src="${imgUrl}" alt="offer" loading="lazy" style="width:100%;height:100%;object-fit:contain">` : `<span style="font-size:56px">${escHtml(p.icon || '')}</span>`}
+      ${imgUrl ? `<img src="${imgUrl}" alt="offer" decoding="async" fetchpriority="high" style="width:100%;height:100%;object-fit:contain">` : `<span style="font-size:56px">${escHtml(p.icon || '')}</span>`}
     </div>
     <div style="flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px;padding:0 26px;background:#fff">
       ${discountPct > 0 ? `<span style="display:inline-flex;align-items:center;gap:4px;padding:4px 12px;border-radius:50px;background:rgba(229,62,62,0.1);color:#e53e3e;font-size:13px;font-weight:800">
@@ -464,7 +464,7 @@ function renderBannerQtySlide(slide, current) {
 function bundleImageBoxHTML(p, size) {
   const imgUrl = p.image ? cldOptimize(p.image, size * 2) : '';
   return `<div style="width:${size}px;height:${size}px;border-radius:14px;overflow:hidden;flex-shrink:0;background:#fff;display:flex;align-items:center;justify-content:center;padding:4px">
-    ${imgUrl ? `<img src="${imgUrl}" alt="${escHtml(p.en)}" loading="lazy" style="width:100%;height:100%;object-fit:contain">` : `<span style="font-size:${Math.round(size*0.4)}px">${escHtml(p.icon || '')}</span>`}
+    ${imgUrl ? `<img src="${imgUrl}" alt="${escHtml(p.en)}" decoding="async" fetchpriority="high" style="width:100%;height:100%;object-fit:contain">` : `<span style="font-size:${Math.round(size*0.4)}px">${escHtml(p.icon || '')}</span>`}
   </div>`;
 }
 
