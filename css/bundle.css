@@ -2973,3 +2973,10 @@ body.dark-mode .dp-mat-result:hover,body.dark-mode .dp-mat-result:focus{backgrou
 
 /* [DP-R69] حجز مساحة الشريط العلوي المتحرك من أول رسم (منع CLS): يُرفع الـ class من navigation.js عند الحسم */
 html.dp-ticker-reserve #tickerSpacer{height:38px !important}
+
+/* [DP-R72] أزرار الشريط السفلي الإدارية (أدمن/مدير): أيقونات ونصوص بأحمر غامق للتمييز عن شريط العميل؛ الشارات تبقى كهرمانية */
+.bottom-nav-item[data-nav="staff"] > i,
+.bottom-nav-item[data-nav="staff"] > span:not([id]){color:#b91c1c}
+.bottom-nav-item[data-nav="staff"]:active{background:rgba(185,28,28,.08)}
+body.dark-mode .bottom-nav-item[data-nav="staff"] > i,
+body.dark-mode .bottom-nav-item[data-nav="staff"] > span:not([id]){color:#f87171}
