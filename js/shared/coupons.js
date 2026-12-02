@@ -204,10 +204,8 @@ function renderCouponBox() {
     return;
   }
 
-  if (!window._couponOpen) {
-    box.innerHTML = `<button type="button" onclick="window._couponOpen=true;renderCouponBox()" style="background:none;border:none;color:var(--primary);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;padding:0">🎟️ ${t('لديك كود خصم؟', 'Have a discount code?')}</button>`;
-    return;
-  }
+  // [R66] حقل الكود يظهر مباشرة (بدون رابط «لديك كود خصم؟»). إن كان الحقل موجوداً أصلاً نتركه كما هو حتى لا يضيع ما كتبه العميل عند إعادة رسم السلة.
+  if (box.querySelector('#couponInput')) return;
   box.innerHTML = `
     <div style="display:flex;gap:8px">
       <input type="text" id="couponInput" class="form-input" dir="ltr" placeholder="${t('أدخل كود الخصم', 'Enter discount code')}" autocomplete="off"
