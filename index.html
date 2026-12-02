@@ -53,31 +53,31 @@ try{if(localStorage.getItem('dp_noTicker')!=='1'){document.documentElement.class
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"></noscript>
 
-<link rel="stylesheet" href="./css/bundle.css?v=r70">
+<link rel="stylesheet" href="./css/bundle.css?v=r71">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js">
-<link rel="modulepreload" href="./js/firebase/firebase-init.js?v=r70">
-<link rel="modulepreload" href="./js/app.js?v=r70">
-<link rel="modulepreload" href="./js/config.js?v=r70">
-<link rel="modulepreload" href="./js/constants.js?v=r70">
-<link rel="modulepreload" href="./js/state.js?v=r70">
-<link rel="modulepreload" href="./js/utils.js?v=r70">
-<link rel="modulepreload" href="./js/firebase/firebase-services.js?v=r70">
-<link rel="preload" as="script" href="./js/products/products.js?v=r70">
-<link rel="preload" as="script" href="./js/cart/cart.js?v=r70">
-<link rel="preload" as="script" href="./js/location/location.js?v=r70">
-<link rel="preload" as="script" href="./js/ui/navigation.js?v=r70">
-<link rel="preload" as="script" href="./js/user/auth-ui.js?v=r70">
-<script src="./js/shared/media.js?v=r70" defer></script>
-<script src="./js/shared/discounts.js?v=r70" defer></script>
-<script src="./js/shared/coupons.js?v=r70" defer></script>
-<script src="./js/shared/credit.js?v=r70" defer></script>
-<script src="./js/shared/loyalty.js?v=r70" defer></script>
-<script src="./js/shared/ad-banner.js?v=r70" defer></script>
-<script src="./js/push/onesignal.js?v=r70" defer></script>
-<script type="module" src="./js/firebase/firebase-init.js?v=r70"></script>
-<script type="module" src="./js/app.js?v=r70"></script>
+<link rel="modulepreload" href="./js/firebase/firebase-init.js?v=r71">
+<link rel="modulepreload" href="./js/app.js?v=r71">
+<link rel="modulepreload" href="./js/config.js?v=r71">
+<link rel="modulepreload" href="./js/constants.js?v=r71">
+<link rel="modulepreload" href="./js/state.js?v=r71">
+<link rel="modulepreload" href="./js/utils.js?v=r71">
+<link rel="modulepreload" href="./js/firebase/firebase-services.js?v=r71">
+<link rel="preload" as="script" href="./js/products/products.js?v=r71">
+<link rel="preload" as="script" href="./js/cart/cart.js?v=r71">
+<link rel="preload" as="script" href="./js/location/location.js?v=r71">
+<link rel="preload" as="script" href="./js/ui/navigation.js?v=r71">
+<link rel="preload" as="script" href="./js/user/auth-ui.js?v=r71">
+<script src="./js/shared/media.js?v=r71" defer></script>
+<script src="./js/shared/discounts.js?v=r71" defer></script>
+<script src="./js/shared/coupons.js?v=r71" defer></script>
+<script src="./js/shared/credit.js?v=r71" defer></script>
+<script src="./js/shared/loyalty.js?v=r71" defer></script>
+<script src="./js/shared/ad-banner.js?v=r71" defer></script>
+<script src="./js/push/onesignal.js?v=r71" defer></script>
+<script type="module" src="./js/firebase/firebase-init.js?v=r71"></script>
+<script type="module" src="./js/app.js?v=r71"></script>
 </head>
 <body>
 
@@ -111,9 +111,9 @@ try{if(localStorage.getItem('dp_noTicker')!=='1'){document.documentElement.class
 // ويزحف ببطء بينها كي لا يبدو واقفاً. أي كود يستدعي dpSplash.mark('اسم الخطوة') عند اكتمالها.
 window.dpSplash = (function () {
   var MIN = 800, MAX = 3000, SLOW_AT = 2000;
-  var weights = { core: 2, firebase: 1, products: 2, offers: 1, hero: 1, banner: 1 };
+  var weights = { core: 2, firebase: 1, products: 2, offers: 1, hero: 1, banner: 1, ticker: 1 };
   var labels = { core: 'Connecting...', firebase: 'Loading products...', products: 'Loading offers...',
-                 offers: 'Almost ready...', hero: 'Almost ready...', banner: 'Almost ready...' };
+                 offers: 'Almost ready...', hero: 'Almost ready...', banner: 'Almost ready...', ticker: 'Almost ready...' };
   var total = 0, k; for (k in weights) total += weights[k];
   var done = {}, finished = false, start = Date.now(), creep = 6;
   var el = document.getElementById('splashScreen'), bar = document.getElementById('splashBar'), msg = document.getElementById('splashMsg');
