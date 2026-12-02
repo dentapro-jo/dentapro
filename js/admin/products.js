@@ -1567,7 +1567,10 @@ async function dpFillMaterialSelect(selectId, searchId, selectedId) {
     if (!sel.options.length || !keepNow) sel.innerHTML = '<option value="">⏳ جارٍ تحميل المواد...</option>';
     try { await ensureAllProductsLoaded(); } catch (e) {}
   }
-  const keep = selectedId !== undefined && selectedId !== null ? String(selectedId) : sel.value;
+  // [R66] الكتابة في خانة البحث (استدعاء بلا selectedId) تُلغي الاختيار السابق وتعرض النتائج مباشرة للنقر عليها
+  const typing = (selectedId === undefined || selectedId === null) && !!searchEl;
+  const hadValue = sel.value;
+  const keep = typing ? '' : (selectedId !== undefined && selectedId !== null ? String(selectedId) : sel.value);
   const term = searchEl ? searchEl.value.trim() : '';
   const nt = normalizeArabic(term);
   const lt = term.toLowerCase();
@@ -1578,6 +1581,55 @@ async function dpFillMaterialSelect(selectId, searchId, selectedId) {
   sel.innerHTML = `<option value="">${list.length ? '— اختر مادة —' : '— لا توجد نتائج —'}</option>` +
     list.map(p => `<option value="${escHtml(p.id)}">${escHtml(dpMaterialOptionLabel(p))}</option>`).join('');
   sel.value = keep && list.some(p => String(p.id) === keep) ? keep : '';
+  if (searchEl) {
+    sel.style.display = 'none'; // القائمة المنسدلة تبقى مخزن القيمة فقط، والاختيار من النتائج
+    let res = document.getElementById(selectId + '__res');
+    if (!res) {
+      res = document.createElement('div');
+      res.id = selectId + '__res';
+      res.className = 'dp-mat-results';
+      searchEl.insertAdjacentElement('afterend', res);
+    }
+    if (typing && term) {
+      const shown = list.slice(0, 40);
+      res.innerHTML = shown.length
+        ? shown.map(p => `<div class="dp-mat-result" role="button" tabindex="0" onclick="dpPickMaterial('${selectId}','${searchId}',${Number(p.id)})">${escHtml(dpMaterialOptionLabel(p))}</div>`).join('') +
+          (list.length > shown.length ? `<div class="dp-mat-more">+${list.length - shown.length} ... أكمل الكتابة لتضييق النتائج</div>` : '')
+        : '<div class="dp-mat-more">لا توجد نتائج</div>';
+      res.style.display = 'block';
+    } else {
+      res.innerHTML = '';
+      res.style.display = 'none';
+    }
+    // اسم المادة المختارة برمجياً (تعديل عرض/باقة) يظهر داخل خانة البحث
+    if (!typing && sel.value) {
+      const chosen = products.find(x => String(x.id) === sel.value);
+      if (chosen) searchEl.value = chosen.ar || '';
+    }
+    // بدأ الأدمن الكتابة بعد اختيار سابق: نُعلم باقي الواجهة (مقاسات الباقة/العرض) بأن الاختيار أُلغي
+    if (typing && hadValue && !sel.value) sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+}
+
+// اختيار مادة من نتائج البحث
+function dpPickMaterial(selectId, searchId, id) {
+  const sel = document.getElementById(selectId);
+  const searchEl = document.getElementById(searchId);
+  const res = document.getElementById(selectId + '__res');
+  if (!sel) return;
+  if (![...sel.options].some(o => o.value === String(id))) return;
+  sel.value = String(id);
+  const p = products.find(x => x.id === id);
+  if (searchEl && p) searchEl.value = p.ar || '';
+  if (res) { res.innerHTML = ''; res.style.display = 'none'; }
+  sel.dispatchEvent(new Event('change', { bubbles: true }));
+}
+
+// تفريغ الاختيار وخانة البحث بعد الإضافة
+function dpResetMaterialPicker(selectId, searchId) {
+  const searchEl = document.getElementById(searchId);
+  if (searchEl) searchEl.value = '';
+  dpFillMaterialSelect(selectId, searchId, '');
 }
 
 // قائمة مقاسات بخانات اختيار مع أسعارها
@@ -2090,6 +2142,7 @@ function addBundleItemRow() {
   document.getElementById('bundleAddProductQty').value = 1;
   // إعادة ضبط القائمة لفرض اختيار صريح للمادة التالية
   select.value = '';
+  dpResetMaterialPicker('bundleAddProductSelect', 'bundleAddProductSearch');
   document.getElementById('bundleSizesPanel').style.display = 'none';
   document.getElementById('bundleSizesPanel').innerHTML = '';
   renderBundleItemsList();
