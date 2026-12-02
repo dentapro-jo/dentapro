@@ -103,8 +103,14 @@ function renderClientsList() {
     if (typeFilter === 'guests' && !u.isGuest) return false;
     if (!rawSearch.trim()) return true;
     const nameMatch = normalizeArabic(u.firstName||u.name||'').includes(term) || normalizeArabic(u.clinic||'').includes(term);
-    const phoneMatch = termDigits.length >= 3 && (u.phone||'').replace(/\D/g,'').includes(termDigits);
-    return nameMatch || phoneMatch;
+    const uPhone = (u.phone||'').replace(/\D/g,'');
+    // الصفر الأول المحلي (079...) لا يمنع المطابقة مع الرقم المخزَّن بصيغة دولية (96279...)
+    const termDigitsNoZero = termDigits.replace(/^0+/, '');
+    const phoneMatch = (termDigits.length >= 3 && uPhone.includes(termDigits)) || (termDigitsNoZero.length >= 3 && uPhone.includes(termDigitsNoZero));
+    // البريد: جزء منه (حساب الزائر لا يملك بريداً حقيقياً فيُستثنى)
+    const rawLower = rawSearch.trim().toLowerCase();
+    const emailMatch = !u.isGuest && !String(u.email||'').startsWith('guest:') && String(u.email||'').toLowerCase().includes(rawLower);
+    return nameMatch || phoneMatch || emailMatch;
   });
 
   if (sortMode === 'spent') {

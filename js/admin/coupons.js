@@ -229,6 +229,7 @@ function dpCouponAddProduct() {
   if (!id) { showToast('⚠️ اختر مادة أولاً', 'error'); return; }
   if (!_couponEdit.productIds.includes(id)) _couponEdit.productIds.push(id);
   document.getElementById('cpProductSelect').value = '';
+  if (typeof dpResetMaterialPicker === 'function') dpResetMaterialPicker('cpProductSelect', 'cpProductSearch');
   dpRenderCouponProductChips();
 }
 function dpCouponRemoveProduct(id) {
