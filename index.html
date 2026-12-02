@@ -52,31 +52,31 @@ try{if(localStorage.getItem('dp_noBanner')!=='1'){document.documentElement.class
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" media="print" onload="this.media='all'">
 <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"></noscript>
 
-<link rel="stylesheet" href="./css/bundle.css?v=r66">
+<link rel="stylesheet" href="./css/bundle.css?v=r67">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js">
 <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js">
-<link rel="modulepreload" href="./js/firebase/firebase-init.js?v=r66">
-<link rel="modulepreload" href="./js/app.js?v=r66">
-<link rel="modulepreload" href="./js/config.js?v=r66">
-<link rel="modulepreload" href="./js/constants.js?v=r66">
-<link rel="modulepreload" href="./js/state.js?v=r66">
-<link rel="modulepreload" href="./js/utils.js?v=r66">
-<link rel="modulepreload" href="./js/firebase/firebase-services.js?v=r66">
-<link rel="preload" as="script" href="./js/products/products.js?v=r66">
-<link rel="preload" as="script" href="./js/cart/cart.js?v=r66">
-<link rel="preload" as="script" href="./js/location/location.js?v=r66">
-<link rel="preload" as="script" href="./js/ui/navigation.js?v=r66">
-<link rel="preload" as="script" href="./js/user/auth-ui.js?v=r66">
-<script src="./js/shared/media.js?v=r66" defer></script>
-<script src="./js/shared/discounts.js?v=r66" defer></script>
-<script src="./js/shared/coupons.js?v=r66" defer></script>
-<script src="./js/shared/credit.js?v=r66" defer></script>
-<script src="./js/shared/loyalty.js?v=r66" defer></script>
-<script src="./js/shared/ad-banner.js?v=r66" defer></script>
-<script src="./js/push/onesignal.js?v=r66" defer></script>
-<script type="module" src="./js/firebase/firebase-init.js?v=r66"></script>
-<script type="module" src="./js/app.js?v=r66"></script>
+<link rel="modulepreload" href="./js/firebase/firebase-init.js?v=r67">
+<link rel="modulepreload" href="./js/app.js?v=r67">
+<link rel="modulepreload" href="./js/config.js?v=r67">
+<link rel="modulepreload" href="./js/constants.js?v=r67">
+<link rel="modulepreload" href="./js/state.js?v=r67">
+<link rel="modulepreload" href="./js/utils.js?v=r67">
+<link rel="modulepreload" href="./js/firebase/firebase-services.js?v=r67">
+<link rel="preload" as="script" href="./js/products/products.js?v=r67">
+<link rel="preload" as="script" href="./js/cart/cart.js?v=r67">
+<link rel="preload" as="script" href="./js/location/location.js?v=r67">
+<link rel="preload" as="script" href="./js/ui/navigation.js?v=r67">
+<link rel="preload" as="script" href="./js/user/auth-ui.js?v=r67">
+<script src="./js/shared/media.js?v=r67" defer></script>
+<script src="./js/shared/discounts.js?v=r67" defer></script>
+<script src="./js/shared/coupons.js?v=r67" defer></script>
+<script src="./js/shared/credit.js?v=r67" defer></script>
+<script src="./js/shared/loyalty.js?v=r67" defer></script>
+<script src="./js/shared/ad-banner.js?v=r67" defer></script>
+<script src="./js/push/onesignal.js?v=r67" defer></script>
+<script type="module" src="./js/firebase/firebase-init.js?v=r67"></script>
+<script type="module" src="./js/app.js?v=r67"></script>
 </head>
 <body>
 
@@ -2597,14 +2597,14 @@ window.dpSplash = (function () {
   display:flex;align-items:center;justify-content:space-around;
   padding:8px 4px calc(8px + env(safe-area-inset-bottom,0)) 4px;">
 
-  <div class="bottom-nav-item" id="contactNavBtn" onclick="toggleContactMenu()"
+  <div class="bottom-nav-item" data-nav="client" id="contactNavBtn" onclick="toggleContactMenu()"
     style="display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
     padding:6px 4px;border-radius:12px;transition:all 0.2s;flex:1;max-width:80px">
     <i class="fas fa-headset" style="font-size:20px"></i>
     <span style="font-size:10px;font-weight:700" data-ar="تواصل معنا" data-en="Contact Us">تواصل معنا</span>
   </div>
 
-  <div class="bottom-nav-item" data-page="cart" onclick="openCart();updateBottomNav('cart')"
+  <div class="bottom-nav-item" data-nav="client" data-page="cart" onclick="openCart();updateBottomNav('cart')"
     style="display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
     padding:6px 4px;border-radius:12px;transition:all 0.2s;flex:1;max-width:80px;position:relative">
     <i class="fas fa-shopping-cart" style="font-size:20px"></i>
@@ -2614,7 +2614,7 @@ window.dpSplash = (function () {
       font-size:9px;align-items:center;justify-content:center">0</span>
   </div>
 
-  <div class="bottom-nav-item" data-page="quickOrder" onclick="openQuickOrderModal()"
+  <div class="bottom-nav-item" data-nav="client" data-page="quickOrder" onclick="openQuickOrderModal()"
     style="display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
     padding:6px 4px;border-radius:12px;transition:all 0.2s;flex:1;max-width:80px">
     <span class="quick-order-icon-glow">
@@ -2623,11 +2623,45 @@ window.dpSplash = (function () {
     <span style="font-size:10px;font-weight:700;color:var(--primary)" data-ar="طلب سريع" data-en="Quick Order">طلب سريع</span>
   </div>
 
-  <div class="bottom-nav-item" data-page="quoteRequest" onclick="openQuoteRequestModal()"
+  <div class="bottom-nav-item" data-nav="client" data-page="quoteRequest" onclick="openQuoteRequestModal()"
     style="display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
     padding:6px 4px;border-radius:12px;transition:all 0.2s;flex:1;max-width:96px">
     <i class="fas fa-file-invoice-dollar" style="font-size:20px"></i>
     <span style="font-size:10px;font-weight:700" data-ar="اطلب عرض" data-en="Request Quote">اطلب عرض</span>
+  </div>
+
+  <div class="bottom-nav-item" data-nav="staff" onclick="dpStaffNavGo('orders')"
+    style="display:none;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
+    padding:6px 4px;border-radius:12px;transition:all 0.2s;flex:1;max-width:80px;position:relative">
+    <i class="fas fa-clipboard-list" style="font-size:20px"></i>
+    <span style="font-size:10px;font-weight:700">الطلبات</span>
+    <span id="staffNavOrdersBadge" style="display:none;position:absolute;top:-2px;left:50%;margin-left:8px;
+      background:var(--accent2);color:#fff;border-radius:50px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;
+      font-size:9px;font-weight:800;align-items:center;justify-content:center">0</span>
+  </div>
+
+  <div class="bottom-nav-item" data-nav="staff" onclick="dpStaffNavGo('clients')"
+    style="display:none;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
+    padding:6px 4px;border-radius:12px;transition:all 0.2s;flex:1;max-width:80px;position:relative">
+    <i class="fas fa-user-friends" style="font-size:20px"></i>
+    <span style="font-size:10px;font-weight:700">العملاء</span>
+  </div>
+
+  <div class="bottom-nav-item" data-nav="staff" onclick="dpStaffNavGo('quotes')"
+    style="display:none;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
+    padding:6px 4px;border-radius:12px;transition:all 0.2s;flex:1;max-width:80px;position:relative">
+    <i class="fas fa-file-invoice-dollar" style="font-size:20px"></i>
+    <span style="font-size:10px;font-weight:700">عروض السعر</span>
+    <span id="staffNavQuotesBadge" style="display:none;position:absolute;top:-2px;left:50%;margin-left:8px;
+      background:var(--accent2);color:#fff;border-radius:50px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;
+      font-size:9px;font-weight:800;align-items:center;justify-content:center">0</span>
+  </div>
+
+  <div class="bottom-nav-item" data-nav="staff" onclick="dpStaffNavGo('offers')"
+    style="display:none;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
+    padding:6px 4px;border-radius:12px;transition:all 0.2s;flex:1;max-width:80px;position:relative">
+    <i class="fas fa-gift" style="font-size:20px"></i>
+    <span style="font-size:10px;font-weight:700">العروض</span>
   </div>
 
   <div class="bottom-nav-item" id="bottomNavAccountBtn" data-page="account" onclick="handleBottomNavAccount();updateBottomNav('account')"
