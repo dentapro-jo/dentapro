@@ -404,8 +404,9 @@ function openAddProduct() {
   document.getElementById('pBadge').value = '';
   document.getElementById('pCountry').value = '';
   document.getElementById('pPoints').value = 0;
-  document.getElementById('pPointsManual').checked = true;
-  document.getElementById('pPoints').disabled = false;
+  // [R74] المنتج الجديد: النقاط آلية افتراضياً (السعر × النسبة العامة)؛ يفعّل الأدمن «يدوية» للاستثناءات فقط
+  document.getElementById('pPointsManual').checked = false;
+  document.getElementById('pPoints').disabled = true;
   document.getElementById('pStock').value = '';
   document.getElementById('productFormError').style.display = 'none';
   resetImageUpload();
