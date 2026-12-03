@@ -102,6 +102,15 @@ function getOrderBreakdown(order) {
   return { subtotal, discount, deliveryFee, deliveryDetermined, finalTotal: order.total || 0 };
 }
 
+// [R77] العنوان المكتوب فقط («الموقع بالتفصيل»): فارغ أو إحداثيات فقط => لا عنوان
+function dpOrderTypedAddress(order) {
+  const a = String((order && order.address) || '').trim();
+  if (!a) return '';
+  if (/^(خط العرض|Lat)\s*:/i.test(a)) return '';
+  if (/^-?\d+(\.\d+)?\s*[,،]\s*-?\d+(\.\d+)?$/.test(a)) return '';
+  return a;
+}
+
 // تحديد رابط خريطة من بيانات الطلب
 function getOrderMapLink(order) {
   // الإحداثيات تُحوَّل لأرقام صريحة: لا يدخل الرابط أي نص آخر
@@ -956,7 +965,7 @@ async function printOrderInvoice(orderId) {
         <div class="box"><strong>العميل:</strong> ${escHtml(order.clientName)}</div>
         <div class="box"><strong>العيادة:</strong> ${escHtml(order.clinic) || '—'}</div>
         <div class="box"><strong>الهاتف:</strong> ${escHtml(order.phone)}</div>
-        <div class="box"><strong>العنوان:</strong> ${escHtml(order.address) || '—'}</div>
+        <div class="box"><strong>العنوان:</strong> ${escHtml(dpOrderTypedAddress(order)) || '..............................'}</div>
       </div>
       <table>
         <thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th><th>الإجمالي</th></tr></thead>
@@ -1667,7 +1676,7 @@ function buildDeliveryMessage(order) {
   if (order.altPhone) L.push(`📞 هاتف السكرتيرة (مستلم الطلب): ${order.altPhone}`);
   const map = getOrderMapLink(order);
   L.push(`📍 موقع الطبيب على خرائط جوجل: ${map || 'غير متوفر'}`);
-  if (order.address) L.push(`🏠 العنوان: ${order.address}`);
+  { const _ta = dpOrderTypedAddress(order); if (_ta) L.push(`🏠 العنوان: ${_ta}`); }
   if (order.notes) L.push(`📝 ملاحظات الطبيب: ${order.notes}`);
   L.push('');
   L.push(`💰 المبلغ المطلوب تحصيله: ${getDeliveryCollectText(order)}`);
