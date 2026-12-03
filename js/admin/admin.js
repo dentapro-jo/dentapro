@@ -33,13 +33,13 @@ function adminAccountMenuButtonsHTML(itemStyle = '', closePrefix = '') {
       <i class="fas fa-box" style="color:var(--primary)"></i> ${t('المنتجات','Products')}
     </button>
     ${isAdmin() ? `<button class="user-dropdown-item"${s} onclick="${closePrefix}openHeroTitleEditModal()">
-      <i class="fas fa-heading" style="color:#0a5c8a"></i> ${t('تعديل عنوان الرئيسية','Edit Homepage Title')}
+      <i class="fas fa-heading" style="color:#0a5c8a"></i> ${t('إضافة نص للشاشة','Add Text to Screen')}
     </button>` : ''}
     ${isAdmin() ? `<button class="user-dropdown-item"${s} onclick="${closePrefix}openCustomDiscountSettingsModal()">
       <i class="fas fa-user-tag" style="color:#7e22ce"></i> ${t('الخصم المخصص','Custom Discount')}
     </button>` : ''}
     ${isAdmin() ? `<button class="user-dropdown-item"${s} onclick="${closePrefix}openAdminTabDirect('homebanner')">
-      <i class="fas fa-images" style="color:#0a5c8a"></i> ${t('تعديل الصفحة الرئيسية','Edit Homepage')}
+      <i class="fas fa-images" style="color:#0a5c8a"></i> ${t('إضافة صورة للشاشة','Add Image to Screen')}
     </button>` : ''}`;
 }
 
