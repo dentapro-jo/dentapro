@@ -717,6 +717,14 @@ var STATIC_MODAL_IDS = new Set([
 // تعديل الملف الشخصي، حذف الحساب، سجل العميل، محادثة الأدمن، الرسالة الجماعية)
 // يُغلق فعلياً بحذفه من الـ DOM، لأن هذا هو نفس سلوك أزرار الإغلاق الأصلية فيها.
 
+// [R73] أي modal-overlay له id وموجود في الصفحة وقت التحميل يُعدّ ثابتاً (يُخفى ولا يُحذف عند زر الرجوع)،
+// بدل الاعتماد على القائمة اليدوية وحدها التي كانت تُسقط نوافذ مثل قائمة العملاء فتُحذف من الصفحة.
+(function dpCollectInitialStaticModals() {
+  const collect = () => document.querySelectorAll('.modal-overlay[id]').forEach(el => STATIC_MODAL_IDS.add(el.id));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', collect);
+  else collect();
+})();
+
 function isTrackableUIElement(el) {
   if (!el || !el.classList || !el.id) return false;
   if (el.id === 'cartSidebar' || el.id === 'notifDropdown') return true;
