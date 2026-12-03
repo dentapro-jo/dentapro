@@ -981,6 +981,10 @@ async function printOrderInvoice(orderId) {
         <div style="display:flex;justify-content:space-between;margin-top:4px"><span>الفاتورة الحالية</span><span>${fmtPrice(_cs.current)} د.أ</span></div>
         <div style="display:flex;justify-content:space-between;margin-top:8px;padding-top:8px;border-top:1px dashed #a78bfa;font-weight:900;font-size:16px;color:#6d28d9"><span>المجموع الكلي للذمم</span><span>${fmtPrice(_cs.total)} د.أ</span></div>
       </div>` : ''}
+      <div style="margin-top:56px;font-size:15px;line-height:1;page-break-inside:avoid">
+        <div style="margin-bottom:38px">اسم المستلم: ..............................................</div>
+        <div>التوقيع: ..............................................</div>
+      </div>
       <script>window.print();<\/script>
     </body></html>
   `);
