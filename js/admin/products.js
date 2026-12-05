@@ -1594,7 +1594,7 @@ async function dpFillMaterialSelect(selectId, searchId, selectedId) {
     if (typing && term) {
       const shown = list.slice(0, 40);
       res.innerHTML = shown.length
-        ? shown.map(p => `<div class="dp-mat-result" role="button" tabindex="0" onclick="dpPickMaterial('${selectId}','${searchId}',${Number(p.id)})">${escHtml(dpMaterialOptionLabel(p))}</div>`).join('') +
+        ? shown.map(p => `<div class="dp-mat-result" role="button" tabindex="0" onclick="dpPickMaterial('${selectId}','${searchId}',${Number(p.id)})">${dpSearchRowInner(p, p.hasSizes ? ` <span style="font-weight:600;font-size:11px;color:var(--text-muted)">(${Number(getSizeChildren(p).length || (p.sizeIds || []).length || 0)} مقاسات)</span>` : '')}</div>`).join('') +
           (list.length > shown.length ? `<div class="dp-mat-more">+${list.length - shown.length} ... أكمل الكتابة لتضييق النتائج</div>` : '')
         : '<div class="dp-mat-more">لا توجد نتائج</div>';
       res.style.display = 'block';
@@ -1927,11 +1927,7 @@ function filterHomeBannerLinkProductList() {
     <div onclick="selectHomeBannerLinkProduct(${p.id})"
       style="display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;border-bottom:1px solid #f0f4f8"
       onmouseover="this.style.background='#f8fbfd'" onmouseout="this.style.background=''">
-      <span style="font-size:18px;flex-shrink:0">${p.image?`<img src="${escHtml(cldOptimize(p.image,40))}" style="width:24px;height:24px;border-radius:5px;object-fit:cover" loading="lazy">`:escHtml(p.icon || '')}</span>
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(p.ar)}</div>
-        <div style="font-size:11px;color:var(--text-muted)">${escHtml(p.brand)}</div>
-      </div>
+      ${dpSearchRowInner(p)}
     </div>`).join('');
   dd.style.display = 'block';
 }
