@@ -2965,7 +2965,7 @@ body.dark-mode #heroSection.hero{
 
 /* [DP-R66] نتائج البحث عن المادة (عرض كمية / باقة / كود خصم) */
 .dp-mat-results{display:none; max-height:230px; overflow-y:auto; border:1.5px solid var(--border); border-radius:12px; background:var(--card,#fff); margin-bottom:10px}
-.dp-mat-result{padding:10px 12px; font-size:13px; font-weight:600; cursor:pointer; border-bottom:1px solid var(--border); color:var(--primary-dark)}
+.dp-mat-result{display:flex; align-items:center; gap:10px; padding:10px 12px; font-size:13px; font-weight:600; cursor:pointer; border-bottom:1px solid var(--border); color:var(--primary-dark)}
 .dp-mat-result:last-child{border-bottom:none}
 .dp-mat-result:hover,.dp-mat-result:focus{background:#e8f3fb; outline:none}
 .dp-mat-more{padding:9px 12px; font-size:12px; color:var(--text-muted); text-align:center}
