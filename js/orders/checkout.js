@@ -153,11 +153,7 @@ function filterQuoteProductList() {
     <div onclick="selectQuoteProduct(${p.id})"
       style="display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;border-bottom:1px solid #f0f4f8"
       onmouseover="this.style.background='#f8fbfd'" onmouseout="this.style.background=''">
-      <span style="font-size:18px;flex-shrink:0">${p.image?`<img src="${escHtml(cldOptimize(p.image,40))}" style="width:24px;height:24px;border-radius:5px;object-fit:cover" loading="lazy">`:escHtml(p.icon || '')}</span>
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(p.ar)}</div>
-        <div style="font-size:11px;color:var(--text-muted)">${escHtml(p.brand)}</div>
-      </div>
+      ${dpSearchRowInner(p)}
     </div>`).join('');
   dd.style.display = 'block';
 }
@@ -310,12 +306,7 @@ function filterQOProductList() {
     <div onclick="selectQOProduct(${p.id})"
       style="display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;border-bottom:1px solid #f0f4f8"
       onmouseover="this.style.background='#f8fbfd'" onmouseout="this.style.background=''">
-      <span style="font-size:18px;flex-shrink:0">${p.image?`<img src="${escHtml(cldOptimize(p.image,40))}" style="width:24px;height:24px;border-radius:5px;object-fit:cover" loading="lazy">`:escHtml(p.icon || '')}</span>
-      <div style="flex:1;min-width:0">
-        <div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(p.ar)}</div>
-        <div style="font-size:11px;color:var(--text-muted)">${escHtml(p.brand)}</div>
-      </div>
-      <div style="font-weight:800;font-size:12px;color:var(--primary);flex-shrink:0">${(p.hasSizes && !sizesSamePrice(p)) ? t('من ','From ') : ''}${fmtPrice(p.price)} ${t('د.أ','JD')}</div>
+      ${dpSearchRowInner(p)}
     </div>`).join('');
   dd.style.display = 'block';
 }
