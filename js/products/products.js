@@ -3462,6 +3462,20 @@ if (window.visualViewport) {
   window.visualViewport.addEventListener('resize', positionSearchSuggestionsBox);
 }
 
+// [R78] محتوى صف نتيجة بحث مادة بنفس شكل البحث الرئيسي: صورة + اسم + ماركة + سعر (تستخدمه كل قوائم اختيار المادة)
+function dpSearchRowInner(p, extraNameHtml) {
+  const sized = !!(p.hasSizes && typeof sizesSamePrice === 'function' && !sizesSamePrice(p));
+  const thumb = p.image
+    ? `<img src="${escHtml(cldOptimize(p.image,60))}" alt="" style="width:100%;height:100%;object-fit:cover" loading="lazy">`
+    : escHtml(p.icon || '');
+  return `<div style="width:36px;height:36px;border-radius:8px;flex-shrink:0;background:linear-gradient(135deg,#f0f8ff,#e8f3fb);display:flex;align-items:center;justify-content:center;font-size:18px;overflow:hidden">${thumb}</div>
+      <div style="flex:1;min-width:0">
+        <div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(p.ar)}${extraNameHtml || ''}</div>
+        <div style="font-size:11px;color:var(--text-muted)">${escHtml(p.brand || '')}</div>
+      </div>
+      <div style="font-weight:800;font-size:13px;color:var(--primary);flex-shrink:0">${sized ? t('من ','From ') : ''}${fmtPrice(p.price)} ${t('د.أ','JD')}</div>`;
+}
+
 function renderSearchSuggestions() {
   const box = document.getElementById('searchSuggestions');
   const inputEl = document.getElementById('searchInput');
